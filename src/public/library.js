@@ -1,7 +1,7 @@
 // The wall of packs: search, sort, favourites, pages and adding more.
 import { saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
-import { $, $$, defineScreen, desktop, el, getJson, moveFocus, plural, screenNow, show, toast } from './util.js';
+import { $, $$, defineScreen, desktop, el, getJson, glide, moveFocus, plural, screenNow, show, toast } from './util.js';
 
 const PER_PAGE = 30;
 let packs = [];
@@ -101,7 +101,17 @@ function adding(name) {
   );
 }
 
-function render() {
+// Cards are kept, so their pictures don't have to load again and they can glide to a new place.
+const cards = new Map();
+function cardFor(p) {
+  const about = JSON.stringify(p) + fresh.has(p.id);
+  let kept = cards.get(p.id);
+  if (kept?.about !== about) cards.set(p.id, (kept = { about, node: card(p) }));
+  star(kept.node.querySelector('.star'), p);
+  return kept.node;
+}
+
+function render({ toTop = false } = {}) {
   const words = $('#find').value.toLowerCase().trim().split(/\s+/);
   const list = packs.filter((p) => {
     if (onlyStars && !settings.favourites.includes(p.id)) return false;
@@ -121,18 +131,16 @@ function render() {
   $('#library').classList.toggle('single', pages === 1);
   $('#library').classList.toggle('bare', empty);
   if (empty) {
-    $('#packs').replaceChildren(
-      el('div', { className: 'noPacks' }, el('h3', { textContent: 'Add your first dub pack' }), addPanel(el('div', { className: 'addPanel' }))),
-    );
+    if (!$('.noPacks')) {
+      glide($('#packs'), [el('div', { className: 'noPacks' }, el('h3', { textContent: 'Add your first dub pack' }), addPanel(el('div', { className: 'addPanel' })))], { view: $('#scroll') });
+    }
     return;
   }
-  const cards = list.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(card);
-  $('#packs').replaceChildren(...(page ? [] : importing.map(adding)), ...cards);
-  if (loaded && !cards.length && !importing.length) {
-    $('#packs').append(
-      el('p', { textContent: onlyStars && !settings.favourites.length ? 'Star a pack to see it here.' : 'No packs match your search.' }),
-    );
+  const items = [...(page ? [] : importing.map(adding)), ...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(cardFor)];
+  if (loaded && !items.length) {
+    items.push(el('p', { textContent: onlyStars && !settings.favourites.length ? 'Star a pack to see it here.' : 'No packs match your search.' }));
   }
+  glide($('#packs'), items, { view: $('#scroll'), toTop });
 }
 
 function setStars(on) {
@@ -142,13 +150,11 @@ function setStars(on) {
 }
 function fromTheTop() {
   page = 0;
-  render();
-  $('#scroll').scrollTop = 0;
+  render({ toTop: true });
 }
 function turnPage(step) {
   page += step;
-  render();
-  $('#scroll').scrollTop = 0;
+  render({ toTop: true });
 }
 $('#find').oninput = fromTheTop;
 $('#order').onchange = fromTheTop;

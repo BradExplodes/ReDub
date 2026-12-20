@@ -1,7 +1,7 @@
 # ReDub
 
-Dub over video clips with your own voice. Pick a community dub pack, record each
-line as the script scrolls past, then watch the premiere and save it as a video.
+Dub over video clips with your own voice, alone or with up to 7 friends. Pick a community
+dub pack, record each line, then watch the result and save it as a video.
 
 ReDub ships with no packs. You add your own.
 
@@ -18,22 +18,46 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 
 1. Add a pack: drop its folder or `.zip` on the window.
 2. Choose which characters you're voicing. The others keep their original voices.
-3. In the booth, each line first plays in full. Then press Space to record: after a short
-   countdown, speak each word as it reaches the red line on the tape.
-4. Watch the premiere, adjust the mix, and save the video.
+3. In the booth, listen to the original line, then record yours. Start speaking when the
+   marker reaches the waveform. Retake it as often as you like.
+4. Watch your video, adjust the sound, and save it.
 
-The length of the countdown, and more, can be changed in Settings.
-
-If your voice sounds late in the premiere, move **My timing** to the left.
+If your voice sounds late in the video, adjust **My timing** in the sound panel there.
 Use headphones if your microphone picks up your speakers.
 
 | Key | In the booth |
 | --- | --- |
 | Space | Record or stop |
 | L | Hear the original line |
-| H | Hear your take (turn this on in Settings) |
 | ← → | Previous or next line (Enter also goes to the next) |
-| Esc | Cancel |
+| Esc | Cancel, or go back |
+
+## Multiplayer
+
+One person hosts. Choose **Multiplayer**, then **Create lobby**, and send friends the link.
+They can open it in a browser with nothing to install, or type the code into ReDub.
+Only the host needs the pack.
+
+- The host assigns the characters. Friends can share one, and **Everyone** has the whole lobby
+  record every line together.
+- Characters are recorded one at a time, in the order they first appear. The host can choose
+  **Record at the same time** instead.
+- Nobody hears anyone's takes until the video is ready. Then the host presses Play for everyone.
+- If someone drops out, the host can wait, give their lines to someone else, or leave the
+  original voices in.
+
+### How friends connect
+
+The host's computer runs the game. The link is a free [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/),
+which needs no account. The first time you host, ReDub downloads Cloudflare's `cloudflared`
+program and checks that it's the expected file. The link stops working when the lobby closes.
+
+Anyone with the link can join while there's space, so only share it with people you want there.
+Voices, video and game messages pass through Cloudflare on their way between players.
+Cloudflare doesn't promise that these free links are always available.
+
+If a link can't be made, choose **Use my own address**. Friends then need the ReDub app, and must
+be on your home network or connected to you with something like Tailscale. The game uses port 47614.
 
 ## Dub pack format
 
@@ -59,12 +83,21 @@ Each line's `.txt` looks like this. Timestamps are in seconds, and a line can ha
 ## Code
 
 - `src/main.js`: desktop window
-- `src/server/`: reads packs, converts video, exports. Plain Node, with no Electron in it.
-- `src/public/`: the game, in plain JavaScript. All artwork and sounds are made in code (`art.js`, `style.css`, `sfx.js`).
+- `src/server/`: reads packs, converts video, runs lobbies, exports. Plain Node, with no Electron in it.
+  `lobby.js` has the rules for casting and turns, and `party.js` connects the players.
+- `src/public/`: the game, in plain JavaScript.
 
-`npm test` runs the unit tests. `npm run test:e2e` plays through a pack with a fake microphone.
+| Test | |
+| --- | --- |
+| `npm test` | The rules for lobbies and reading packs |
+| `npm run test:e2e` | Dubs a pack alone, with a fake microphone |
+| `npm run test:party` | A three-player game |
+| `npm run test:lobby` | An 8-player game with people joining late and dropping out |
+
+All but the first need a pack in `example_dub_packs`, and the last two use Microsoft Edge.
+Add `-- --link` to `test:party` to play through a real Cloudflare link.
 
 ## License
 
 MIT. The bundled FFmpeg program is GPL-licensed, and the fonts in `src/public/fonts`
-use the SIL Open Font License. Dub packs belong to whoever made them and their footage.
+use the SIL Open Font License. `cloudflared` is downloaded separately, under the Apache 2.0 license. Dub packs belong to whoever made them and their footage.

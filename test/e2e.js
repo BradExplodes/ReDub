@@ -55,7 +55,7 @@ try {
   await shot('title');
   await page.click('#start');
   await page.fill('#find', 'pack');
-  assert.equal(await page.locator('.open').count(), 2);
+  assert.equal(await page.locator('#packs > article .open').count(), 2);
   await page.locator('.open', { hasText: 'Broken pack' }).click();
   await says('#toast', 'This pack has no dub_video');
   await page.waitForTimeout(300);

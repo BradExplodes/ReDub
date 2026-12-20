@@ -448,6 +448,16 @@ div.player {
   #guest .castControls > span {
     display: none;
   }
+  #room .castControls {
+    grid-template-columns: 1fr auto;
+    align-content: center;
+  }
+  #choosePack,
+  #room .waiting {
+    grid-column: 1/-1;
+    width: 100%;
+    justify-content: center;
+  }
   .deal {
     width: 100%;
   }

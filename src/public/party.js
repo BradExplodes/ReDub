@@ -11,7 +11,7 @@ import { PROTOCOL } from './protocol.js';
 import { dropMic, holdMic, saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { download } from './solo.js';
-import { $, $$, confirmLeave, defineScreen, el, getJson, icon, listNames, openDialog, plural, postFile, postJson, screenNow, show, toast, visitor, wait } from './util.js';
+import { $, $$, confirmLeave, defineScreen, el, getJson, glide, icon, listNames, openDialog, plural, postFile, postJson, screenNow, show, toast, visitor, wait } from './util.js';
 
 const ALL_COLOUR = '#24435b';
 const SHARED_COLOUR = '#5c788d';
@@ -308,11 +308,16 @@ function roster(list, { pick, remove, everyone, detail, count }) {
   const key = JSON.stringify(people.map((p) => [p.id, p.label])) + Boolean(pick);
   if (list.dataset.key !== key) {
     list.dataset.key = key;
-    list.replaceChildren(
-      ...people.map((p) => {
+    const rows = new Map([...list.children].map((row) => [row.dataset.key, row]));
+    glide(
+      list,
+      people.map((p) => {
+        const same = JSON.stringify([p.id, p.label, Boolean(pick)]);
+        if (rows.has(same)) return rows.get(same);
         const badge = el('i', { ariaHidden: 'true' }, p.id === ALL ? icon('people') : p.host ? '★' : p.name[0].toUpperCase());
         const text = el('span', {}, el('strong', { textContent: p.label }), el('small'));
         const row = el(pick ? 'button' : 'div', { className: 'player', type: 'button' }, badge, text, el('output'));
+        row.dataset.key = same;
         row.style.setProperty('--who', p.colour);
         if (p.id === ALL) row.classList.add('everyone');
         if (pick) row.onclick = () => pick(p.id);
@@ -531,7 +536,7 @@ $('#startGame').onclick = () => send({ type: 'start' });
 
 function paintGuest() {
   roster($('#lobby'), { detail: rosterDetail, count: rosterCount });
-  [...$('#lobby').children].forEach((row, i) => row.classList.toggle('current', state.players[i].id === me.id));
+  [...$('#lobby').children].forEach((row, i) => row.classList.toggle('current', state.players[i]?.id === me.id));
   paintTiles($('#guestList'), me.id);
   const mine = pack.roles.filter((r) => voices(cast.get(r.name), me.id)).map((r) => r.name);
   $('#myParts').textContent = mine.length

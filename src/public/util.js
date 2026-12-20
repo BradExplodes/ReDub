@@ -60,6 +60,45 @@ export async function confirmLeave({ title, text, stay, leave }) {
   return (await openDialog(dialog)) === 'leave';
 }
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Changes what's in a list: what stays glides to its new place, the rest fades in or out. */
+export function glide(list, items, { view = list, toTop = false } = {}) {
+  const place = (item) => item.getBoundingClientRect();
+  const old = [...list.children].filter((item) => item.className !== 'ghosts');
+  const before = new Map(old.map((item) => [item, place(item)]));
+  const { top, left, width, height, bottom } = place(view);
+  const seen = (r) => r.width && r.bottom > top && r.top < bottom;
+  const staying = new Set(items);
+  const ghosts = el('div', { className: 'ghosts', inert: true, ariaHidden: 'true' });
+  Object.assign(ghosts.style, { top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px` });
+  if (!calm.matches) {
+    for (const [item, r] of before) {
+      if (staying.has(item) || !seen(r)) continue;
+      const ghost = item.cloneNode(true);
+      Object.assign(ghost.style, { position: 'absolute', margin: 0, top: `${r.top - top}px`, left: `${r.left - left}px`, width: `${r.width}px`, height: `${r.height}px` });
+      ghosts.append(ghost);
+    }
+  }
+  if (items.length !== old.length || items.some((item, i) => item !== old[i])) list.replaceChildren(...items);
+  if (toTop) view.scrollTop = 0;
+  if (calm.matches) return;
+  if (ghosts.childElementCount) {
+    list.append(ghosts);
+    ghosts.animate({ opacity: [1, 0] }, { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => ghosts.remove();
+  }
+  const easing = 'cubic-bezier(0.2, 0.7, 0.3, 1)';
+  for (const item of items) {
+    const was = before.get(item);
+    const now = place(item);
+    if (!seen(now)) continue;
+    if (!was || !seen(was)) item.animate({ opacity: [0, 1] }, { duration: 220, easing: 'ease-out' });
+    else if (was.x !== now.x || was.y !== now.y) {
+      item.animate({ translate: [`${was.x - now.x}px ${was.y - now.y}px`, '0 0'] }, { duration: 240, easing });
+    }
+  }
+}
+
 // ---- Screens ----
 
 const screens = {};
@@ -78,7 +117,8 @@ export function show(name) {
   $('#toast').hidden = true;
   screens[current]?.leave?.();
   current = name;
-  for (const main of $$('main')) main.hidden = main.id !== name;
+  // The old screen stays underneath while the new one fades in, so nothing in it may be pressed.
+  for (const main of $$('main')) main.hidden = main.inert = main.id !== name;
   screens[name]?.enter?.();
 }
 

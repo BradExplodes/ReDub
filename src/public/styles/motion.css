@@ -86,6 +86,30 @@ button:not(.star, .flat):disabled {
 main:not([hidden]) {
   animation: arrive 0.22s ease-out;
 }
+main {
+  transition: display 0.22s allow-discrete;
+}
+main:not([hidden]) {
+  position: relative;
+  z-index: 1;
+}
+main[hidden] {
+  position: fixed !important;
+  inset: 0;
+  z-index: 0;
+}
+/* The title screen is see-through, so what it replaces has to fade out. */
+body:has(#title:not([hidden])) main[hidden] {
+  opacity: 0;
+  transition:
+    opacity 0.22s ease-out,
+    display 0.22s allow-discrete;
+}
+.ghosts {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+}
 @keyframes arrive {
   from {
     opacity: 0;
@@ -183,7 +207,8 @@ body:has(#title:not([hidden])) #toast {
   .owner {
     transition: none !important;
   }
-  main:not([hidden]) {
-    animation: none;
+  main {
+    animation: none !important;
+    transition: none !important;
   }
 }
