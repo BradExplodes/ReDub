@@ -2,9 +2,12 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
   importFiles: (files) => ipcRenderer.invoke('packs:import', files.map((f) => webUtils.getPathForFile(f))),
-  choosePacks: (kind) => ipcRenderer.invoke('packs:choose', kind),
+  importPacks: (paths) => ipcRenderer.invoke('packs:import', paths),
+  pickPacks: (kind) => ipcRenderer.invoke('packs:pick', kind),
   revealPacks: () => ipcRenderer.invoke('packs:reveal'),
-  quit: () => ipcRenderer.invoke('window:quit'),
   isFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
   setFullscreen: (on) => ipcRenderer.invoke('window:set-fullscreen', on),
+  onFullscreen: (tell) => ipcRenderer.on('window:fullscreen', (_, on) => tell(on)),
+  /** Resolves with where the next download was saved, or null if it was cancelled. */
+  nextDownload: () => new Promise((resolve) => ipcRenderer.once('download:done', (_, file) => resolve(file))),
 });

@@ -45,7 +45,7 @@ export class Mic {
         noiseSuppression,
       },
     });
-    await ctx.audioWorklet.addModule('/recorder-worklet.js');
+    await ctx.audioWorklet.addModule('recorder-worklet.js');
     this.source = ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(ctx, 'recorder', { channelCount: 1, channelCountMode: 'explicit' });
     this.node.port.onmessage = ({ data }) => this.#receive(data);
@@ -68,7 +68,7 @@ export class Mic {
     this.level = Math.max(peak, this.level * 0.85);
     this.#chunks.push(chunk);
     if (!this.recording && this.#chunks.length > 50) this.#chunks.shift(); // about a second
-    this.onpeak?.(chunk.frame / RATE, peak);
+    this.onpeak?.(chunk.frame / RATE, peak, chunk.samples.length / RATE);
   }
 
   start() {
@@ -128,7 +128,7 @@ export function matchGain(take, original) {
 
 /**
  * Everything audible in the finished dub.
- * `lines` need { times, original, take?, gain? }. `bed` is the backing track, or
+ * `lines` need { times, original, takes: [{ buffer, gain }] }. Several takes play at once. `bed` is the backing track, or
  * the video's own audio when `bedHasVoices` is set (packs without a backing track).
  */
 export function buildMix({ lines, bed, bedHasVoices }) {
@@ -136,10 +136,12 @@ export function buildMix({ lines, bed, bedHasVoices }) {
   const cuts = [];
   for (const line of lines) {
     for (const time of line.times) {
-      if (line.take) clips.push({ buffer: line.take, at: time - LEAD, gain: line.gain, voice: true });
+      const { takes } = line;
+      // Voices add up, so a crowd is turned down to stay about as loud as one person.
+      for (const take of takes) clips.push({ buffer: take.buffer, at: time - LEAD, gain: take.gain / Math.sqrt(takes.length), voice: true });
       // The original voice is already in the bed when there's no backing track.
-      else if (!bedHasVoices) clips.push({ buffer: line.original, at: time, gain: 1 });
-      if (line.take && bedHasVoices) cuts.push([time, time + line.original.duration]);
+      if (!takes.length && !bedHasVoices) clips.push({ buffer: line.original, at: time, gain: 1 });
+      if (takes.length && bedHasVoices) cuts.push([time, time + line.original.duration]);
     }
   }
   const merged = [];
@@ -201,29 +203,45 @@ export function playMix(ctx, mix, { from, startAt, voice, backing, sync }) {
   };
 }
 
-/** Renders a mix to a 16-bit stereo WAV. */
+/** Plays one finished recording, with the same controls as a mix. */
+export function playSound(ctx, buffer, { from, startAt, volume }) {
+  const gain = new GainNode(ctx, { gain: volume });
+  const source = new AudioBufferSourceNode(ctx, { buffer });
+  source.connect(gain).connect(ctx.destination);
+  if (from < buffer.duration) source.start(startAt, Math.max(0, from));
+  return {
+    setVolume: (v) => gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02),
+    stop: () => gain.disconnect(),
+  };
+}
+
+/** Renders a mix as a stereo WAV. */
 export async function renderWav(mix, duration, levels) {
   const ctx = new OfflineAudioContext(2, Math.ceil(duration * RATE), RATE);
   playMix(ctx, mix, { ...levels, from: 0, startAt: 0 });
-  const buffer = await ctx.startRendering();
-  const [left, right] = [buffer.getChannelData(0), buffer.getChannelData(1)];
-  const view = new DataView(new ArrayBuffer(44 + buffer.length * 4));
+  return toWav(await ctx.startRendering());
+}
+
+/** 16-bit WAV with as many channels as the buffer. */
+export function toWav(buffer) {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const frame = channels.length * 2;
+  const view = new DataView(new ArrayBuffer(44 + buffer.length * frame));
   const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
   text(0, 'RIFF');
-  view.setUint32(4, 36 + buffer.length * 4, true);
+  view.setUint32(4, 36 + buffer.length * frame, true);
   text(8, 'WAVEfmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
-  view.setUint16(22, 2, true);
+  view.setUint16(22, channels.length, true);
   view.setUint32(24, RATE, true);
-  view.setUint32(28, RATE * 4, true);
-  view.setUint16(32, 4, true);
+  view.setUint32(28, RATE * frame, true);
+  view.setUint16(32, frame, true);
   view.setUint16(34, 16, true);
   text(36, 'data');
-  view.setUint32(40, buffer.length * 4, true);
+  view.setUint32(40, buffer.length * frame, true);
   for (let i = 0; i < buffer.length; i++) {
-    view.setInt16(44 + i * 4, Math.max(-1, Math.min(1, left[i])) * 32767, true);
-    view.setInt16(46 + i * 4, Math.max(-1, Math.min(1, right[i])) * 32767, true);
+    channels.forEach((data, c) => view.setInt16(44 + i * frame + c * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true));
   }
   return new Blob([view], { type: 'audio/wav' });
 }

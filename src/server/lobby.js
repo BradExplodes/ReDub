@@ -25,6 +25,7 @@ export class Lobby {
   turns = [];
   turnAt = 0;
   queues = new Map(); // same-time mode: player id -> line ids
+  queuesDone = new Set(); // same-time mode: players happy with all their takes
   takes = new Map(); // `${line id} ${player id}` -> whatever party.js stored
   making = 0;
   film = { playing: false, started: false, at: 0, since: 0 };
@@ -129,6 +130,7 @@ export class Lobby {
     this.turnAt = 0;
     this.turns = buildTurns(this.lines, this.cast).map((t) => ({ ...t, at: 0, have: [] }));
     this.queues.clear();
+    this.queuesDone.clear();
     if (this.sameTime) {
       for (const { id } of this.players) {
         const mine = playerLines(this.lines, this.cast, id);
@@ -161,7 +163,6 @@ export class Lobby {
   addTake(player, line, take) {
     this.takes.set(`${line} ${player.id}`, take);
     this.#answered(player);
-    this.#settle();
     this.changed();
   }
 
@@ -186,7 +187,9 @@ export class Lobby {
 
   cue(mode) {
     const { turn } = this;
-    if (mode !== 'record' || turn?.player !== ALL) return;
+    if (turn?.player !== ALL) return;
+    turn.before = null;
+    if (mode !== 'record') return;
     turn.before = turn.have;
     turn.have = [];
     this.changed();
@@ -228,11 +231,19 @@ export class Lobby {
     return (this.queues.get(id) ?? []).filter((line) => !this.hasTake(line, id));
   }
 
+  finishQueue(player) {
+    if (!this.sameTime || this.phase !== 'recording' || this.left(player.id).length) return;
+    this.queuesDone.add(player.id);
+    this.#settle();
+    this.changed();
+  }
+
   /** The host gives up waiting for someone. Their remaining lines keep the original voices. */
   skip(id) {
     if (this.sameTime) {
       if (!this.queues.has(id)) return;
       this.queues.set(id, this.queues.get(id).filter((line) => this.hasTake(line, id)));
+      this.queuesDone.add(id);
       this.#settle();
       this.changed();
     } else if (this.turn?.player === id) {
@@ -247,6 +258,7 @@ export class Lobby {
     if (this.sameTime) {
       // Theirs first: skipping the last lines anyone has left would end the recording.
       const queue = this.queues.get(to) ?? [];
+      this.queuesDone.delete(to);
       this.queues.set(to, [...queue, ...this.left(id).filter((line) => !queue.includes(line))]);
       this.skip(id);
     } else if (this.turn?.player === id) {
@@ -260,7 +272,7 @@ export class Lobby {
   /** Ends the recording once there's nothing left to record. */
   #settle() {
     if (this.phase !== 'recording') return;
-    const done = this.sameTime ? this.players.every((p) => !this.left(p.id).length) : this.turnAt >= this.turns.length;
+    const done = this.sameTime ? this.players.every((p) => this.queuesDone.has(p.id)) : this.turnAt >= this.turns.length;
     if (!done) return;
     this.phase = 'making';
     this.making = 0;
@@ -305,14 +317,14 @@ export class Lobby {
       players: this.players.map((p) => {
         const todo = this.queues.get(p.id)?.length ?? 0;
         const { id, name, host, colour, connected, progress, loaded } = p;
-        return { id, name, host, colour, connected, progress, loaded, seated: Boolean(p.seated), todo, done: todo - this.left(id).length };
+        return { id, name, host, colour, connected, progress, loaded, seated: Boolean(p.seated), finished: this.queuesDone.has(id), todo, done: todo - this.left(id).length };
       }),
       pack: this.pack && { id: this.pack.id, title: this.pack.title, key: this.packKey },
       video: this.video,
       cast: [...this.cast],
       sameTime: this.sameTime,
       canStart: this.canStart,
-      queues: this.phase === 'recording' && this.sameTime ? Object.fromEntries(this.queues) : null,
+      queues: this.phase === 'recording' && this.sameTime ? Object.fromEntries(this.players.map((p) => [p.id, this.left(p.id)])) : null,
       turn: turn && {
         number: this.turnAt,
         character: turn.character,
@@ -324,6 +336,7 @@ export class Lobby {
         next: next && { player: next.player, character: next.character },
       },
       making: this.making,
+      takes: this.phase === 'making' ? [...this.takes.keys()] : null,
       film: this.phase === 'ready' ? this.filmNow() : null,
     };
   }
@@ -339,6 +352,7 @@ export class Lobby {
       this.changed();
     } else if (type === 'pass' && this.turn?.player === ALL) this.pass(player);
     else if (type === 'line' && player === this.leader) this.moveTo(message.at);
+    else if (type === 'queueDone') this.finishQueue(player);
     else if (type === 'turnDone' && player === this.leader) this.finishTurn();
     else if (player.host) this.#hostActs(message);
   }

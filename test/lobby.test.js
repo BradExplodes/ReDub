@@ -109,12 +109,17 @@ test('recording at the same time gives each player their own list', () => {
   assert.equal(lobby.turn, undefined);
   assert.deepEqual(lobby.queues.get(sam.id), [3, 5]);
   for (const line of lobby.queues.get(alex.id)) lobby.addTake(alex, line, 'take');
-  assert.equal(lobby.phase, 'recording');
+  lobby.act(alex, { type: 'queueDone' });
+  lobby.act(sam, { type: 'queueDone' });
+  assert.equal(lobby.phase, 'recording', 'Sam still has lines left');
+  lobby.act(jess, { type: 'queueDone' });
   lobby.addTake(sam, 3, 'take');
   lobby.act(alex, { type: 'give', player: sam.id, to: jess.id });
   assert.equal(lobby.phase, 'recording');
   assert.deepEqual(lobby.queues.get(jess.id), [5]);
   lobby.addTake(jess, 5, 'take');
+  assert.equal(lobby.phase, 'recording', 'the last take can still be redone');
+  lobby.act(jess, { type: 'queueDone' });
   assert.equal(lobby.phase, 'making');
 });
 

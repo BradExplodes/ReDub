@@ -1,0 +1,229 @@
+/* Character tiles. layoutTiles() in cast.js sets --w (tile width) and --f (label size). */
+#cast,
+#host,
+#guest,
+#room,
+#multi {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  grid-template-rows: 8dvh auto minmax(0, 1fr) max(80px, 14dvh);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+:is(#cast, #host, #guest, #room, #multi) header {
+  width: 100%;
+  font-size: 1em;
+}
+#castTitle,
+.packTitle {
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+:is(#cast, #host, #guest, #room, #multi) h2 {
+  font-weight: 500;
+  margin: 1.6vh auto 1.4vh;
+  font-size: clamp(26px, 5vmin, 56px);
+  text-align: center;
+}
+#roleList,
+.castControls {
+  width: min(91vw, 1720px);
+}
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: safe center;
+  gap: var(--g);
+  padding: 10px;
+  overflow: auto;
+  --w: 200px;
+  --f: 16px;
+  --g: 14px;
+}
+:is(#cast, #host, #guest) .pick {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--w);
+  height: auto;
+  min-width: 0;
+  padding: calc(var(--w) * 0.026);
+  border-radius: calc(var(--w) * 0.075);
+  font-size: var(--f);
+  text-align: center;
+}
+:is(#cast, #host, #guest) .pick div {
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: calc(var(--w) * 0.052);
+  background: #101a26;
+}
+:is(#cast, #host, #guest) .pick img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+:is(#cast, #host, #guest) .pick strong {
+  display: block;
+  height: 1.9em;
+  line-height: 2em;
+  padding: 0 0.3em;
+  font-size: 1em;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick small {
+  position: absolute;
+  left: calc(var(--w) * 0.055);
+  top: calc(var(--w) * 0.055);
+  padding: 0.16em 0.6em;
+  border-radius: 1em;
+  background: #0b1620c9;
+  color: white;
+  font-size: max(11px, 0.78em);
+  font-weight: 500;
+  text-shadow: none;
+}
+.pick i {
+  position: absolute;
+  right: calc(var(--w) * 0.055);
+  top: calc(var(--w) * 0.055);
+  width: 1.55em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  --b1: #ffffffe8;
+  --b6: #ffffffe8;
+  background: linear-gradient(var(--b1), var(--b6));
+  border: 1px solid #9aafc1;
+  box-shadow: 0 1px 3px #0b1c2c59;
+}
+.pick svg {
+  opacity: 0;
+  stroke-width: 3;
+}
+.pick[aria-pressed="true"] svg {
+  opacity: 1;
+}
+#cast .pick[aria-pressed="false"]:not(:hover) img {
+  opacity: 0.62;
+  filter: saturate(0.35);
+}
+:is(#cast, #host, #guest, #room, #multi) {
+  background: radial-gradient(ellipse at 50% 43%, #fff, #eef7fd 70%, #d4e6f5);
+}
+:is(#cast, #host, #guest, #room, #multi):before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: 150%;
+  height: 120%;
+  left: -34%;
+  top: -48%;
+  border-radius: 50%;
+  border: 2px solid #bceaff;
+  box-shadow:
+    0 6px #e2f6ff,
+    0 13px #d5f4ff,
+    0 24px #ffffffb5,
+    0 36px #e2f8ff,
+    0 46px 50px #c4e9ff;
+  animation: swell 23s ease-in-out infinite alternate;
+}
+:is(#cast, #host, #guest) .pick {
+  --b1: #fff;
+  --b2: #fefeff;
+  --b3: #f9fbfd;
+  --b4: #f9fbfc;
+  --b5: #f4f8fa;
+  --b6: #f3f7fa;
+  background: linear-gradient(var(--b1), var(--b2) 8%, var(--b3) 46%, var(--b4) 52%, var(--b5) 92%, var(--b6));
+  color: #4c6477;
+}
+#cast .pick[aria-pressed="true"] {
+  color: #1d4059;
+  --b1: #f6fdff;
+  --b2: #f4fcff;
+  --b3: #eaf8ff;
+  --b4: #e9f8ff;
+  --b5: #def4ff;
+  --b6: #dcf3ff;
+  border-color: #20a7eb;
+  box-shadow:
+    inset 0 0 0 #0000,
+    inset 0 0 0 #0000,
+    0 3px 7px #006e9c33,
+    0 0 0 1px #20a7eb;
+}
+#cast .pick[aria-pressed="true"] i {
+  --b1: #65d9ff;
+  --b6: #0792ec;
+  color: white;
+  border-color: #e6f9ff;
+}
+.tiles {
+  scrollbar-color: #93bed4 transparent;
+}
+.castControls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 1em;
+  align-items: center;
+  padding: 0 10px;
+}
+#toggleCast {
+  justify-self: start;
+  min-width: 9em;
+}
+#enter {
+  justify-self: end;
+  font-size: 1.1em;
+}
+#total {
+  font-size: 1.1em;
+  font-variant-numeric: tabular-nums;
+}
+#cast #enter:disabled {
+  cursor: default;
+  opacity: 0.45;
+  filter: grayscale(1);
+  transform: none;
+  outline: none;
+}
+@media (max-width: 720px), (max-aspect-ratio: 1/1) {
+  #roleList,
+  .castControls {
+    width: 96vw;
+  }
+  #castTitle {
+    font-size: 0.85em;
+    text-align: center;
+  }
+  .castControls {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    align-content: center;
+  }
+  #total {
+    grid-column: 1/-1;
+    grid-row: 1;
+    text-align: center;
+    font-size: 1em;
+  }
+  #enter,
+  #toggleCast {
+    font-size: 0.9em;
+    padding: 0 10px;
+    min-width: 0;
+    width: 100%;
+    height: 42px;
+  }
+}

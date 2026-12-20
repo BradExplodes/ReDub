@@ -63,9 +63,18 @@ export class Party {
 
   // ---- Hosting ----
 
-  async host(kind) {
+  async host({ direct = false, sameTime = false } = {}) {
     await this.close();
-    const lobby = new Lobby(() => this.#changed());
+    this.lobby = new Lobby(() => this.#changed());
+    this.lobby.sameTime = Boolean(sameTime);
+    await this.#openDoor(direct ? 'direct' : 'link');
+  }
+
+  /** Starts the server friends connect to, and the link to it if there is one. */
+  async #openDoor(kind) {
+    const { lobby } = this;
+    this.closing?.abort();
+    this.server?.close();
     const server = http.createServer(answer((req, res) => this.#handleGuest(req, res)));
     server.on('upgrade', (req, socket, head) => {
       // A page on another website must not be able to join through someone's browser.
@@ -78,24 +87,24 @@ export class Party {
         server.once('error', reject);
         server.listen(port, address, resolve);
       });
-    this.lobby = lobby;
     this.server = server;
     if (kind === 'direct') {
       await listen(DIRECT_PORT, '0.0.0.0').catch(() => listen(0, '0.0.0.0'));
       const { port } = server.address();
       const codes = ownAddresses().map((a) => (port === DIRECT_PORT ? a : `${a}:${port}`));
       this.link = { kind, status: 'open', code: codes[0] ?? `127.0.0.1:${port}`, others: codes.slice(1, 4) };
+      this.#changed();
       return;
     }
     this.link = { kind, status: 'opening' };
     await listen(0, '127.0.0.1');
-    this.closing = new AbortController();
+    const closing = (this.closing = new AbortController());
     openTunnel({
       port: server.address().port,
       dir: this.toolsDir,
-      signal: this.closing.signal,
+      signal: closing.signal,
       report: (link) => {
-        if (this.lobby !== lobby) return;
+        if (this.lobby !== lobby || closing.signal.aborted) return;
         this.link = { kind, ...link };
         if (link.url) this.link.code = new URL(link.url).hostname.replace('.trycloudflare.com', '');
         this.#changed();
@@ -238,6 +247,8 @@ export class Party {
       this.#tell(other, { type: 'closed', reason: 'The host removed you from the lobby.' });
       this.sockets.get(other.id)?.close();
       lobby.leave(other);
+    } else if (type === 'link' && player.host) {
+      this.#openDoor(message.direct ? 'direct' : 'link');
     } else if (type === 'pack' && player.host && lobby.phase === 'lobby') {
       this.#choosePack(message.id).catch((error) => this.#tell(player, { type: 'problem', message: error.message }));
     } else {
@@ -313,8 +324,7 @@ export class Party {
     const [area, id, player] = parts;
     if (req.method === 'POST') {
       if (area === 'host') {
-        const { direct } = await readJson(req);
-        await this.host(direct ? 'direct' : 'link');
+        await this.host(await readJson(req));
         return sendJson(res, { ok: true });
       }
       if (area === 'join') return sendJson(res, await this.#join((await readJson(req)).address));

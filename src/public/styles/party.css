@@ -1,0 +1,471 @@
+/* Multiplayer. #multi: host or join. #room: the lobby. #host casts. #guest watches. */
+.hostBody {
+  width: min(94vw, 1780px);
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(215px, 20.5vw, 380px) minmax(0, 1fr);
+  gap: clamp(8px, 1.4vw, 28px);
+}
+.hostBody .tiles {
+  width: 100%;
+  min-height: 0;
+}
+.party {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 4px;
+  font-size: clamp(14px, min(1.25vw, 2.2vh), 24px);
+}
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 1vh, 13px);
+  min-height: 0;
+  flex: 0 1 auto;
+}
+.player {
+  height: clamp(44px, 7.4vh, 84px);
+  flex: 0 1 auto;
+  min-height: 36px;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.65em;
+  padding: 0 1em 0 0.5em;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 1em;
+}
+.player i {
+  width: 2.1em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--who);
+  color: white;
+  font-style: normal;
+  font-weight: 650;
+  text-shadow: none;
+  box-shadow: inset 0 1px #ffffff59;
+}
+.player i svg {
+  width: 1.35em;
+  height: 1.35em;
+}
+.player strong,
+.player small {
+  display: block;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player strong {
+  font-weight: 600;
+}
+.player small {
+  font-size: 0.82em;
+  font-weight: 400;
+  color: var(--muted);
+}
+.player output {
+  font-size: 0.94em;
+  font-variant-numeric: tabular-nums;
+}
+#host .player.current {
+  --b1: color-mix(in srgb, var(--who) 0%, white);
+  --b2: color-mix(in srgb, var(--who) 1.2%, white);
+  --b3: color-mix(in srgb, var(--who) 6.9%, white);
+  --b4: color-mix(in srgb, var(--who) 7.8%, white);
+  --b5: color-mix(in srgb, var(--who) 13.8%, white);
+  --b6: color-mix(in srgb, var(--who) 15%, white);
+  border-color: var(--who);
+  box-shadow:
+    inset 0 0 0 #0000,
+    inset 0 0 0 #0000,
+    0 3px 7px #1d40592e,
+    0 0 0 2px var(--who);
+}
+#guest .player {
+  border: 1px solid transparent;
+}
+#guest .player.current {
+  background: #ffffffc9;
+  border-color: #b4cddd;
+}
+.hostBody .owner {
+  position: absolute;
+  left: calc(var(--w) * 0.026);
+  right: calc(var(--w) * 0.026);
+  bottom: calc(1.9 * var(--f) + var(--w) * 0.026);
+  display: flex;
+  gap: 1px;
+  height: 1.55em;
+  line-height: 1.5em;
+  border-radius: 0 0 calc(var(--w) * 0.052) calc(var(--w) * 0.052);
+  color: white;
+  font-size: 0.94em;
+  font-weight: 600;
+  text-shadow: none;
+  overflow: hidden;
+}
+.owner span {
+  flex: 1 1 0;
+  min-width: 0;
+  container-type: inline-size;
+  text-align: center;
+  overflow: hidden;
+}
+.owner b,
+.owner em {
+  font: inherit;
+  white-space: nowrap;
+}
+.owner em {
+  display: none;
+}
+@container (max-width:3.7em) {
+  .owner b:not(:only-child) {
+    display: none;
+  }
+  .owner em {
+    display: inline;
+  }
+}
+.hostBody .pick:not(.given, :hover) img {
+  opacity: 0.62;
+  filter: saturate(0.35);
+}
+.hostBody div.pick {
+  border: 1px solid #83a2b5;
+  box-shadow:
+    inset 0 0 0 #0000,
+    inset 0 0 0 #0000,
+    0 3px 4px #42688438;
+  font-weight: 500;
+}
+#guest .pick:not(.mine) img {
+  opacity: 0.6;
+  filter: saturate(0.4);
+}
+:is(#host, #guest) .pick.given {
+  color: #1d4059;
+  --b1: color-mix(in srgb, var(--who) 0%, white);
+  --b2: color-mix(in srgb, var(--who) 1%, white);
+  --b3: color-mix(in srgb, var(--who) 6%, white);
+  --b4: color-mix(in srgb, var(--who) 6.8%, white);
+  --b5: color-mix(in srgb, var(--who) 12%, white);
+  --b6: color-mix(in srgb, var(--who) 13%, white);
+  border-color: var(--who);
+}
+:is(#host, #guest) .pick.mine {
+  border-color: var(--who);
+  box-shadow:
+    inset 0 0 0 #0000,
+    inset 0 0 0 #0000,
+    0 3px 7px #1d405933,
+    0 0 0 2px var(--who);
+}
+@keyframes landed {
+  35% {
+    transform: scale(1.07);
+  }
+}
+#guest .landed {
+  animation: landed 0.45s ease-out;
+}
+.still #guest .landed,
+.still .waiting i {
+  animation: none;
+}
+.deal {
+  display: flex;
+  gap: 0.6em;
+  justify-self: start;
+}
+.deal button {
+  padding: 0 1.25em;
+}
+#hostStatus,
+#roomStatus,
+#myLines {
+  text-align: center;
+  color: var(--accent);
+}
+#myLines {
+  font-size: 1.1em;
+}
+#startGame,
+#choosePack {
+  justify-self: end;
+  font-size: 1.1em;
+}
+.waiting {
+  justify-self: end;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.waiting i {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #14a9ee;
+  animation: waiting 1.6s ease-in-out infinite alternate;
+}
+@keyframes waiting {
+  from {
+    opacity: 0.25;
+  }
+}
+#host button:disabled,
+#multi button:disabled {
+  cursor: default;
+  opacity: 0.45;
+  transform: none;
+  outline: none;
+}
+#startGame:disabled {
+  filter: grayscale(1);
+}
+div.player {
+  border: 1px solid transparent;
+}
+.player.gone {
+  opacity: 0.55;
+}
+.player:has(output:empty) {
+  grid-template-columns: auto minmax(0, 1fr) 0;
+}
+.party .switch {
+  margin-top: 1.1em;
+  padding: 0 0.5em;
+}
+
+/* Host or join */
+#multi,
+#room {
+  grid-template-rows: 8dvh auto minmax(0, 1fr) max(80px, 14dvh);
+}
+.entry {
+  width: min(92vw, 1040px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: clamp(14px, 2.4vh, 28px);
+  align-content: safe center;
+  font-size: clamp(15px, min(1.5vw, 2.5vh), 24px);
+}
+.field {
+  grid-column: 1/-1;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.field input,
+.panel > input {
+  font: inherit;
+  color: #1c435f;
+  height: 2.5em;
+  min-width: 0;
+  padding: 0 1.1em;
+  border-radius: 2em;
+  background: white;
+  border: 1px solid #aec6d1;
+  box-shadow: inset 0 2px 3px #4f7f9b29;
+  outline: 3px solid #4bd8ff00;
+  transition:
+    border-color var(--quick),
+    outline-color var(--quick);
+}
+.field input:focus,
+.panel > input:focus {
+  border-color: var(--accent);
+  outline-color: #4bd8ff;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+  padding: 1.5em 1.6em;
+  border-radius: 24px;
+  border: 1px solid #a6bac9;
+  background: linear-gradient(#fffffff2, #f3fafee6);
+  box-shadow: 0 4px 10px #22456926;
+}
+.panel h3 {
+  font-size: 1.35em;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.panel p {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.panel > .primary {
+  margin-top: auto;
+}
+.panel .switch small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82em;
+}
+
+/* The lobby */
+.roomBody {
+  width: min(92vw, 1040px);
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 64px);
+  font-size: clamp(15px, min(1.5vw, 2.5vh), 24px);
+}
+.roomBody .player {
+  background: #ffffffb8;
+  border-color: #b4cddd;
+}
+.remove {
+  grid-column: 3;
+  width: 2em;
+  padding: 0;
+  font-size: 1.2em;
+  color: var(--muted);
+}
+.invitePanel {
+  text-align: center;
+  min-height: 15em;
+  justify-content: center;
+}
+.invitePanel > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+}
+#code {
+  font-size: 1.5em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  user-select: all;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7em;
+}
+.bar.busy i {
+  width: 35%;
+  animation: busy 1.3s ease-in-out infinite alternate;
+}
+#room .castControls .switch {
+  justify-self: start;
+}
+.guestOnly,
+#room.guest .hostOnly {
+  display: none;
+}
+#room.guest .guestOnly {
+  display: flex;
+}
+@media (max-width: 960px) {
+  .hostBody + .castControls {
+    font-size: 0.88em;
+    gap: 0.6em;
+  }
+}
+@media (max-width: 720px), (max-aspect-ratio: 1/1) {
+  .roomBody {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: safe center;
+    overflow: auto;
+  }
+  #room .roster {
+    flex-flow: row wrap;
+  }
+  #host,
+  #guest {
+    grid-template-rows: 8dvh auto minmax(0, 1fr) auto;
+  }
+  .packTitle,
+  #cast #castTitle {
+    display: none;
+  }
+  .hostBody {
+    width: 96vw;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .party {
+    padding: 4px;
+  }
+  .roster {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 4px;
+    gap: 8px;
+  }
+  .player {
+    flex: none;
+    width: 205px;
+    height: 50px;
+  }
+  .player.everyone {
+    order: -1;
+  }
+  .hostBody + .castControls {
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: 12px;
+  }
+  #hostStatus,
+  #myLines,
+  .waiting {
+    grid-column: 1/-1;
+    padding: 4px 0;
+    justify-self: center;
+  }
+  #hostStatus {
+    grid-row: 1;
+  }
+  #guest .castControls > span {
+    display: none;
+  }
+  .deal {
+    width: 100%;
+  }
+  .deal button {
+    flex: auto;
+    padding: 0 8px;
+    height: 42px;
+  }
+  #startGame {
+    width: 100%;
+    height: 42px;
+    padding: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #guest .landed,
+  .waiting i {
+    animation: none;
+  }
+}
+@media (max-height: 680px) and (min-width: 721px) {
+  .party {
+    font-size: 13px;
+    padding-block: 4px;
+  }
+  .roster {
+    gap: 4px;
+  }
+  .player {
+    min-height: 33px;
+  }
+}

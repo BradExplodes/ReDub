@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, session, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, systemPreferences } from 'electron';
 import { importPack } from './server/packs.js';
 import { startServer } from './server/server.js';
 
@@ -8,6 +8,7 @@ import { startServer } from './server/server.js';
 if (process.env.REDUB_DATA) app.setPath('userData', path.resolve(process.env.REDUB_DATA));
 
 let window;
+let server;
 
 async function start() {
   const data = app.getPath('userData');
@@ -16,13 +17,13 @@ async function start() {
 
   const packDirs = [library];
   if (!app.isPackaged) packDirs.push(path.join(app.getAppPath(), 'example_dub_packs'));
-  const options = { packDirs, cacheDir: path.join(data, 'video-cache'), exportDir: path.join(data, 'exports') };
+  const options = { packDirs, cacheDir: path.join(data, 'video-cache'), exportDir: path.join(data, 'exports'), partyDir: path.join(data, 'party'), toolsDir: path.join(data, 'tools') };
   // Browsers tie saved settings to the address, so prefer the same port every time.
-  const server = await startServer({ ...options, port: 47613 }).catch(() => startServer(options));
+  server = await startServer({ ...options, port: 47613 }).catch(() => startServer(options));
 
   if (process.platform === 'darwin') await systemPreferences.askForMediaAccess('microphone');
   session.defaultSession.setPermissionRequestHandler((contents, permission, done) => {
-    done(['media', 'fullscreen'].includes(permission) && contents.getURL().startsWith(`${server.origin}/`));
+    done(['media', 'fullscreen', 'clipboard-sanitized-write'].includes(permission) && contents.getURL().startsWith(`${server.origin}/`));
   });
 
   async function importAll(paths) {
@@ -38,17 +39,16 @@ async function start() {
     return { added, errors };
   }
   ipcMain.handle('packs:import', (_, paths) => importAll(paths.filter((p) => typeof p === 'string' && p)));
-  ipcMain.handle('packs:choose', async (_, kind) => {
+  ipcMain.handle('packs:pick', async (_, kind) => {
     const folder = kind === 'folder';
     const { filePaths } = await dialog.showOpenDialog(window, {
       title: 'Add dub packs',
       properties: [folder ? 'openDirectory' : 'openFile', 'multiSelections'],
       filters: folder ? [] : [{ name: 'Zipped dub packs', extensions: ['zip'] }],
     });
-    return importAll(filePaths);
+    return filePaths;
   });
   ipcMain.handle('packs:reveal', () => shell.openPath(library));
-  ipcMain.handle('window:quit', () => window.close());
   ipcMain.handle('window:is-fullscreen', () => window.isFullScreen());
   ipcMain.handle('window:set-fullscreen', (_, on) => window.setFullScreen(Boolean(on)));
 
@@ -57,9 +57,18 @@ async function start() {
     height: 860,
     minWidth: 820,
     minHeight: 620,
-    backgroundColor: '#2a1230',
+    backgroundColor: '#eff4fc',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+  });
+  // Without this, Ctrl+R would reload the page and throw away a game.
+  if (app.isPackaged && process.platform !== 'darwin') Menu.setApplicationMenu(null);
+  for (const on of [true, false]) {
+    window.on(on ? 'enter-full-screen' : 'leave-full-screen', () => window.webContents.send('window:fullscreen', on));
+  }
+  session.defaultSession.on('will-download', (_, item) => {
+    if (!item.getSavePath()) item.setSaveDialogOptions({ defaultPath: path.join(app.getPath('videos'), item.getFilename()) });
+    item.once('done', (__, state) => window.webContents.send('download:done', state === 'completed' ? item.getSavePath() : null));
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
@@ -67,9 +76,9 @@ async function start() {
   });
   window.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(window, {
-      message: 'Leave and lose this dub?',
-      detail: 'Your recorded takes are only kept while this pack is open.',
-      buttons: ['Leave', 'Stay'],
+      message: 'Close ReDub?',
+      detail: 'You’ll lose any takes you haven’t saved as a video, and leave any lobby you’re in.',
+      buttons: ['Close', 'Stay'],
       defaultId: 1,
       cancelId: 1,
     });
@@ -82,7 +91,10 @@ app.on('second-instance', () => {
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', async () => {
+  await server?.close(); // says goodbye to friends and stops the link
+  app.quit();
+});
 
 if (app.requestSingleInstanceLock()) app.whenReady().then(start);
 else app.quit();

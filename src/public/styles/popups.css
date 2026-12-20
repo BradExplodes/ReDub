@@ -1,0 +1,226 @@
+/* Settings and pop-ups */
+dialog {
+  background: var(--base);
+  border: 1px solid #a9c3d3;
+  color: inherit;
+  border-radius: 20px;
+  margin: auto;
+  padding: 1.6em;
+  width: min(90vw, 440px);
+  box-shadow: 0 18px 60px #0b1c2c59;
+}
+dialog::backdrop {
+  background: #06131eaa;
+}
+dialog p {
+  color: var(--muted);
+  font-size: 0.88em;
+  margin-bottom: 1.25em;
+}
+dialog button {
+  width: 100%;
+}
+dialog input {
+  accent-color: var(--accent);
+}
+#settings input[type="range"] {
+  width: 100%;
+}
+#settings {
+  width: min(94vw, 860px);
+  max-height: 94dvh;
+}
+dialog h2 {
+  font-weight: 550;
+  font-size: 1.7em;
+  margin: 0 0 0.5em;
+}
+.panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2.2em;
+}
+#settings h3 {
+  font-size: 0.84em;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 1.1em 0 0.2em;
+}
+.panes section > h3:first-child {
+  margin-top: 0;
+}
+#settings .row {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  min-height: 46px;
+  margin: 0;
+  border-bottom: 1px solid #7fa0b42e;
+}
+#settings .row > span:first-child {
+  flex: 1;
+}
+#settings .row:has(output) {
+  display: grid;
+  grid-template-columns: 1fr 36% 2.6em;
+}
+#settings label.row:has(select) {
+  justify-content: space-between;
+}
+#settings .row output {
+  float: none;
+  order: 3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#settings .row input {
+  margin: 0;
+}
+#settings select {
+  min-width: 0;
+  width: 58%;
+  height: 34px;
+  font: inherit;
+  font-size: 0.94em;
+  color: inherit;
+  border-radius: 20px;
+  border: 1px solid #9bb5c5;
+  background: white;
+  padding: 0 0.8em;
+}
+#settings .row button {
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 1em;
+  font-size: 0.92em;
+}
+.meter {
+  width: 34%;
+  height: 8px;
+  border-radius: 8px;
+  background: #5b86a129;
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #0c96d4, #3fd0ff);
+}
+.switch {
+  cursor: pointer;
+  justify-content: space-between;
+}
+.switch input {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 25px;
+  border-radius: 25px;
+  background: #a9bcc9;
+  position: relative;
+  cursor: pointer;
+  box-shadow: inset 0 1px 3px #1b3c5255;
+}
+.switch input:before {
+  content: "";
+  position: absolute;
+  width: 19px;
+  height: 19px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0a1e2c66;
+}
+.switch input:checked {
+  background: #0b97dd;
+}
+.switch input:checked:before {
+  transform: translateX(19px);
+}
+.switch input:focus-visible {
+  outline: 3px solid #4bd8ff;
+  outline-offset: 2px;
+}
+#settings form > .primary {
+  width: min(100%, 260px);
+  margin: 1.4em auto 0;
+}
+#confirm button,
+#absent button:not(.player),
+#addPacks form > button {
+  margin-top: 0.6em;
+}
+#addPacks {
+  width: min(92vw, 540px);
+}
+#dropHere {
+  position: fixed;
+  inset: 14px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border: 3px dashed #1aa7ea;
+  border-radius: 28px;
+  background: #e6f6ffeb;
+  color: #0b5d8c;
+  font-size: clamp(26px, 5vmin, 52px);
+}
+#toast {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 13vh;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(90vw, 620px);
+  padding: 0.8em 1.4em;
+  border-radius: 24px;
+  background: #12222ff2;
+  color: white;
+  box-shadow: 0 5px 20px #0005;
+  text-align: center;
+  white-space: pre-line;
+}
+@media (max-width: 760px) {
+  .panes {
+    grid-template-columns: 1fr;
+  }
+  .panes section + section h3:first-child {
+    margin-top: 1.1em;
+  }
+  #settings {
+    overflow: auto;
+  }
+}
+@media (max-width: 560px) {
+  .controls #rewind,
+  .controls #skipOn {
+    display: none;
+  }
+  #saveFilm {
+    min-width: 0;
+    padding: 0 1em;
+  }
+}
+.still .waitHost i {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waitHost i {
+    animation: none;
+  }
+}
+#absentGive {
+  margin: 0.4em 0 1em;
+  font-size: 0.9em;
+}
+/* Keep messages off the waveform. */
+body:has(#booth:not([hidden])) #toast {
+  bottom: auto;
+  top: 3vh;
+}

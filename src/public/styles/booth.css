@@ -1,0 +1,351 @@
+/* The recording booth. The video stays centred whatever the side controls do. */
+#booth {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 4.3dvh 0;
+  background: radial-gradient(ellipse at 50% 29%, #17191c, #0c0d0f 63%, #08090b);
+  color: #f5f7fb;
+}
+#booth:before,
+#booth:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: 160%;
+  height: 92%;
+  left: -30%;
+  top: -44%;
+  opacity: 0.17;
+  border-radius: 50%;
+  border: 1px solid #8edbfc7a;
+  box-shadow:
+    0 4px 0 #8edbfc33,
+    0 12px 0 #8edbfc1c,
+    0 19px 0 #8edbfc15,
+    0 26px 0 #8edbfc21,
+    0 38px 0 #8edbfc10,
+    0 44px 0 #8edbfc25,
+    0 52px 0 #8edbfc13,
+    0 60px 66px #82cef33b;
+  animation: swell 19s ease-in-out infinite alternate;
+}
+#booth:after {
+  opacity: 0.105;
+  top: -38%;
+  animation-duration: 26s;
+  animation-direction: alternate-reverse;
+}
+.scene {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr min(59vw, 101dvh) 1fr;
+  align-items: center;
+}
+.scene header {
+  display: flex;
+  align-self: start;
+  justify-content: flex-start;
+  gap: 0.4vw;
+  padding: 0 0 0 2vw;
+}
+.scene header button.flat {
+  height: clamp(38px, 6.2vh, 76px);
+  width: clamp(38px, 6.2vh, 76px);
+  padding: 0;
+  font-size: 1.3em;
+  color: #e2edf6;
+}
+#booth .flat:hover {
+  background: #ffffff12;
+}
+.picture {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.picture video {
+  display: block;
+  width: min(100cqw, 177.77778cqh);
+  height: auto;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  background: black;
+  box-shadow:
+    0 0 0 1px #333a40,
+    0 5px 24px #0007;
+}
+.actions {
+  display: flex;
+  flex-direction: column;
+  width: 76%;
+  margin: auto;
+  align-items: stretch;
+  gap: clamp(8px, 1.9dvh, 24px);
+  font-size: clamp(14px, min(1.5vw, 2.62vh), 32px);
+}
+.actions button {
+  padding: 0 4px;
+  font-size: 1em;
+  height: clamp(38px, 7.4dvh, 88px);
+  gap: 0.45em;
+  min-width: 0;
+}
+#booth .actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  outline: 0;
+  transform: none;
+}
+.role {
+  text-align: center;
+  margin-bottom: 0.65em;
+}
+#line {
+  display: block;
+  font-size: 0.94em;
+  color: #bbc2cd;
+  font-variant-numeric: tabular-nums;
+}
+#speaker {
+  display: block;
+  margin-top: 0.2em;
+  font-size: 1.18em;
+  line-height: 1.05;
+  font-weight: 500;
+  color: #78e1ff;
+}
+#booth #record.taking {
+  --b1: #fc958c;
+  --b2: #fa8e85;
+  --b3: #ef6b65;
+  --b4: #ed655f;
+  --b5: #e2403f;
+  --b6: #e03938;
+  border-color: #e44949;
+}
+#record.taking svg {
+  display: none;
+}
+#record.taking:before {
+  content: "";
+  width: 0.65em;
+  height: 0.65em;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+/* The line and its waveform */
+.console {
+  width: 89.5vw;
+  margin: 0 auto;
+  text-align: center;
+}
+#words {
+  display: grid;
+  place-items: center;
+  min-height: 9.5dvh;
+  padding: 0.35em 0;
+  font-size: clamp(19px, min(2.28vw, 3.65dvh), 44px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.track {
+  position: relative;
+  --p: 0%;
+  border: 1px solid #3b4049;
+  height: 24dvh;
+  margin: 0 auto;
+  display: grid;
+  background: #101216;
+  border-radius: 12px;
+  box-shadow: inset 0 2px 7px #0007;
+  overflow: hidden;
+}
+#timeline {
+  position: relative;
+  min-height: 0;
+  margin: 0 0.75%;
+  overflow: hidden;
+}
+#wave {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#cursor {
+  position: absolute;
+  left: clamp(1px, var(--p), 100% - 1px);
+  top: 0;
+  height: 100%;
+  width: 2px;
+  background: #31bdfb;
+  box-shadow: 0 0 6px #209bea8c;
+  transform: translateX(-50%);
+}
+
+/* Multiplayer: what the side panel shows while someone else is recording */
+.watching {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+  text-align: center;
+}
+.watching i {
+  width: 2.5em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--who);
+  color: white;
+  font-style: normal;
+  font-weight: 650;
+  box-shadow: 0 0 0 0 #ff6b62;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.watching i.live {
+  box-shadow: 0 0 0 4px #ff6b62;
+}
+.watching strong {
+  font-weight: 550;
+  font-size: 1.1em;
+  text-wrap: balance;
+}
+.watching small {
+  color: #aab6c3;
+  font-size: 0.88em;
+}
+#booth #away {
+  margin: 0.5em auto 0;
+  font-size: 0.86em;
+  height: 2.3em;
+  padding: 0 0.9em;
+  color: #c4d1dd;
+}
+
+/* Multiplayer: "You're up", and waiting for the others to finish */
+.card {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 5vh 6vw;
+  text-align: center;
+  background: #090c10eb;
+  backdrop-filter: blur(10px);
+}
+.card h2 {
+  font-size: clamp(30px, 6.4vmin, 74px);
+  font-weight: 500;
+  text-wrap: balance;
+}
+.card > p {
+  color: #b8c9d8;
+  font-size: clamp(16px, 2.6vmin, 28px);
+  text-wrap: balance;
+}
+.card .primary {
+  margin-top: 1em;
+  height: clamp(52px, 8.6vmin, 92px);
+  padding: 0 2.2em;
+  font-size: clamp(19px, 3.1vmin, 34px);
+}
+.card .roster {
+  margin-top: 1.4em;
+  width: min(80vw, 420px);
+  overflow: auto;
+}
+
+@media (max-width: 900px) {
+  .actions {
+    width: 86%;
+  }
+  .actions button {
+    gap: 0.27em;
+  }
+  .scene header {
+    padding-left: 1vw;
+  }
+}
+@media (max-aspect-ratio: 11/10), (max-width: 670px) {
+  #booth {
+    padding: 1dvh 0 3dvh;
+  }
+  .scene {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+  }
+  .scene header {
+    justify-content: space-between;
+    padding: 0 4vw;
+  }
+  .picture {
+    width: 92vw;
+    margin: auto;
+  }
+  .actions {
+    display: grid;
+    width: 94vw;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .role,
+  .watching {
+    grid-column: 1/-1;
+  }
+  .role {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    margin: 4px;
+  }
+  #speaker {
+    margin: 0;
+    font-size: 1em;
+  }
+  .actions button svg {
+    display: none;
+  }
+  .actions button {
+    font-size: clamp(12px, 2.8vw, 18px);
+    height: 6vh;
+  }
+  .console {
+    width: 94vw;
+  }
+  #words {
+    font-size: clamp(16px, 4vw, 23px);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .actions {
+    gap: 6px;
+  }
+  .actions button {
+    height: 32px;
+    font-size: 13px;
+  }
+  .role {
+    margin: 0;
+  }
+  .track {
+    height: 21dvh;
+  }
+}

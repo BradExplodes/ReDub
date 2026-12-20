@@ -1,4 +1,4 @@
-// Plays a real pack from start to finish with a fake microphone.
+// Plays a real pack on your own from start to finish, with a fake microphone.
 // Usage: node test/e2e.js <pack folder> [path to a packaged ReDub executable]
 // Screenshots and the exported video go to test/output/<pack name>.
 import assert from 'node:assert/strict';
@@ -13,10 +13,13 @@ const root = path.join(import.meta.dirname, '..');
 const [packDir, packaged] = process.argv.slice(2);
 const out = path.join(import.meta.dirname, 'output', path.basename(packDir) + (packaged ? ' (packaged)' : ''));
 await fs.rm(out, { recursive: true, force: true });
-await fs.cp(packDir, path.join(out, 'profile', 'packs', 'Test pack'), { recursive: true });
-await fs.writeFile(path.join(out, 'profile', 'packs', 'Test pack', '_pack_info.ini'), '[data]\ntitle="Test pack"\nicon="icon.png"');
+const library = path.join(out, 'profile', 'packs');
+await fs.cp(packDir, path.join(library, 'Test pack'), { recursive: true });
+await fs.writeFile(path.join(library, 'Test pack', '_pack_info.ini'), '[data]\ntitle="Test pack"\nicon="icon.png"');
+await fs.mkdir(path.join(library, 'Broken pack'));
+await fs.writeFile(path.join(library, 'Broken pack', '_pack_info.ini'), '[data]\ntitle="Broken pack"');
 
-// The fake mic beeps at 440 Hz, which makes takes easy to spot in the export.
+// The fake mic hums at 440 Hz, which makes takes easy to spot in the export.
 const micFile = path.join(out, 'mic.wav');
 execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=440:d=30', '-ar', '48000', micFile]);
 
@@ -27,14 +30,13 @@ const app = await _electron.launch({
 });
 try {
   const page = await app.firstWindow();
+  page.setDefaultTimeout(20000);
   const problems = [];
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-  const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
-
-  const view = (id) => page.waitForFunction((v) => !document.getElementById(v).hidden && getComputedStyle(document.getElementById('iris')).visibility === 'hidden', id, { timeout: 120000 });
-  const taken = (n) => page.waitForFunction((i) => document.querySelectorAll('#lines button')[i].classList.contains('done'), n, { timeout: 20000 });
-  const heard = () => page.waitForFunction(() => document.getElementById('record').ariaDisabled === 'false', null, { timeout: 20000 });
+  let n = 0;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${n++}-${name}.png`) });
+  const says = (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s).textContent.startsWith(t), [selector, text]);
 
   // Count every sound the game starts, to prove that recording is silent.
   await page.evaluate(() => {
@@ -48,84 +50,101 @@ try {
     }
   });
 
-  await page.waitForTimeout(900);
-  await shot('0-title');
-  await page.click('#play-game');
-  await view('library');
-  await page.waitForSelector('.vhs');
-  await page.waitForTimeout(300);
-  await shot('1-library');
-  await page.locator('.vhs', { hasText: 'Test pack' }).click();
-  await view('cast');
-  await page.waitForTimeout(700);
-  await page.locator('.polaroid').last().click();
-  await page.waitForTimeout(300);
-  await shot('2-cast');
+  await page.waitForSelector('.drift');
+  await page.waitForTimeout(400);
+  await shot('title');
   await page.click('#start');
-  await view('booth');
-
-  // The original plays by itself, and recording is locked until it has.
-  await page.waitForTimeout(500);
-  await shot('3-listen');
-  await page.keyboard.press(' ');
-  assert.equal(await page.textContent('#record b'), 'Listen…', 'cannot record before hearing the line');
-  await heard();
+  await page.fill('#find', 'pack');
+  assert.equal(await page.locator('.open').count(), 2);
+  await page.locator('.open', { hasText: 'Broken pack' }).click();
+  await says('#toast', 'This pack has no dub_video');
   await page.waitForTimeout(300);
-  await shot('4-your-turn');
+  await shot('library');
+  await page.locator('.open', { hasText: 'Test pack' }).click();
+  await page.waitForSelector('#cast .pick img');
+  const roles = await page.locator('#cast .pick').count();
+  await page.locator('#cast .pick').last().click();
+  await says('#total', `${roles - 1} voice`);
+  await page.waitForTimeout(600);
+  await shot('cast');
+  await page.click('#enter');
+  await page.waitForSelector('#booth:not([hidden])', { timeout: 120000 });
+  await page.waitForTimeout(900);
+  await shot('booth');
+  assert.ok(await page.isDisabled('#next'), 'no moving on without a take');
+  const total = Number((await page.textContent('#line')).split(' of ')[1]);
 
   const before = await page.evaluate(() => window.sounds);
   const pressed = Date.now();
   await page.keyboard.press(' ');
-  await page.waitForTimeout(650);
-  await shot('5-countdown');
-  await page.waitForSelector('#sign.live');
+  await says('#record', 'Ready in');
+  await page.waitForTimeout(700);
+  await shot('run-up');
+  await says('#record', 'Stop');
   const delay = (Date.now() - pressed) / 1000;
-  assert.ok(delay > 0.9 && delay < 1.7, `the default countdown is about a second (${delay})`);
+  assert.ok(delay > 1.9 && delay < 2.8, `the run-up is about two seconds (${delay})`);
   await page.waitForTimeout(500);
-  await shot('6-recording');
+  await shot('recording');
   assert.equal(await page.evaluate(() => window.sounds), before, 'nothing plays while recording');
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('video')].every((v) => v.muted)));
-  await taken(0);
-  await page.waitForTimeout(350);
-  await shot('7-take');
-
-  // Second line: cancel in the countdown, then record it.
-  await page.keyboard.press('ArrowRight');
-  await heard();
-  await page.keyboard.press(' ');
-  await page.waitForTimeout(400);
-  await page.keyboard.press(' ');
+  await says('#record', 'Retake');
   await page.waitForTimeout(300);
-  assert.equal(await page.locator('#lines button.done').count(), 1, 'a cancelled countdown keeps nothing');
-  await page.keyboard.press(' ');
-  await taken(1);
+  await shot('take');
 
-  await page.click('#to-premiere');
-  await view('premiere');
-  await page.waitForTimeout(400);
-  await shot('8-card');
-  await page.waitForFunction(() => document.getElementById('premiere-video').currentTime > 2, null, { timeout: 15000 });
-  await shot('9-premiere');
+  // Second line: cancel in the run-up, which keeps nothing, then record everything that's left.
+  await page.keyboard.press('ArrowRight');
+  await says('#line', 'Line 2');
+  await page.keyboard.press(' ');
+  await says('#record', 'Ready in');
+  await page.keyboard.press(' ');
+  await says('#record', 'Record');
+  assert.ok(await page.isDisabled('#next'));
+  await page.click('#booth .settings');
+  for (const id of ['delay', 'tail']) await page.locator(`#${id}`).fill('0');
+  await page.waitForTimeout(300);
+  await shot('settings');
+  await page.click('#settings .primary');
+  await page.waitForSelector('#settings', { state: 'hidden' });
+  for (let i = 2; i <= total; i++) {
+    await says('#line', `Line ${i} `);
+    await page.keyboard.press(' ');
+    await says('#record', 'Retake');
+    await page.keyboard.press('ArrowRight');
+  }
+
+  await page.waitForSelector('#premiere[data-state=working]:not([hidden])');
+  await page.waitForTimeout(700);
+  await shot('making');
+  await page.waitForSelector('#premiere[data-state=ready]');
+  await page.waitForTimeout(600);
+  await shot('ready');
+  await page.click('#playFilm');
+  await page.waitForFunction(() => document.querySelector('#film').currentTime > 2);
+  await shot('playing');
+  await page.waitForSelector('#premiere.idle');
+  await page.waitForTimeout(300);
+  await shot('idle');
 
   const file = path.join(out, 'export.mp4');
-  await app.evaluate(({ session }, target) => session.defaultSession.once('will-download', (_, item) => {
-    item.setSavePath(target);
-    item.once('done', (__, state) => (globalThis.downloaded = state));
-  }), file);
-  await page.click('#save');
-  for (let i = 0; i < 100 && !(await app.evaluate(() => globalThis.downloaded)); i++) await page.waitForTimeout(200);
-  assert.equal(await app.evaluate(() => globalThis.downloaded), 'completed');
+  await app.evaluate(({ session }, target) => session.defaultSession.prependOnceListener('will-download', (_, item) => item.setSavePath(target)), file);
+  await page.mouse.move(300, 300);
+  await page.mouse.move(320, 320);
+  await page.click('#saveFilm');
+  await says('#toast', 'Saved to');
   await page.evaluate(() => {
-    const video = document.getElementById('premiere-video');
-    video.currentTime = video.duration - 0.3;
+    const seek = document.querySelector('#seek');
+    seek.value = seek.max - 0.4;
+    seek.dispatchEvent(new Event('input'));
+    seek.dispatchEvent(new Event('change'));
   });
-  await page.waitForSelector('#card:not([hidden])', { timeout: 15000 });
-  await shot('10-end');
-  await page.click('#premiere [data-settings]');
-  await page.waitForTimeout(600);
-  await shot('11-settings');
+  await page.waitForSelector('#premiere[data-state=ended]');
+  await page.click('#filmDone');
+  await page.waitForSelector('#library:not([hidden])'); // saved, so there's nothing to warn about
   assert.deepEqual(problems, []);
-  console.log(`${path.basename(out)}: dubbed and exported ${(await fs.stat(file)).size} bytes`);
+  console.log(`${path.basename(out)}: dubbed ${total} lines and exported ${(await fs.stat(file)).size} bytes`);
+} catch (error) {
+  await (await app.firstWindow()).screenshot({ path: path.join(out, 'failed.png') }).catch(() => {});
+  throw error;
 } finally {
-  await app.close();
+  await app.evaluate(({ app: a }) => a.exit()).catch(() => {});
 }
