@@ -75,6 +75,7 @@ export async function readPack(dir) {
     });
   }
   lines.sort((a, b) => a.times[0] - b.times[0]);
+  lines.forEach((line, i) => (line.id = i));
 
   let problem = null;
   if (!video) problem = 'This pack has no dub_video file.';
@@ -90,6 +91,7 @@ export async function readPack(dir) {
     video,
     backing: find('_backing_track', AUDIO),
     lines,
+    added: (await fs.stat(dir)).birthtimeMs,
     problem,
   };
 }
