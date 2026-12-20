@@ -267,7 +267,6 @@ defineScreen('premiere', {
     film.pause();
     showMixer(false);
     clearTimeout(idle);
-    setStage('working');
   },
   back: () => session.back(),
   escape() {
