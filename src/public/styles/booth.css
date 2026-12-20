@@ -271,6 +271,32 @@
   margin-top: 1.4em;
   width: min(80vw, 420px);
   overflow: auto;
+  padding: 4px;
+}
+.card .player {
+  color: inherit;
+  text-shadow: none;
+  background: #ffffff12;
+  border: 1px solid #ffffff24;
+  box-shadow: none;
+  transition: background var(--quick), border-color var(--quick), opacity var(--quick);
+}
+.card button.player:enabled:hover {
+  background: #ffffff24;
+  border-color: #ffffff59;
+}
+.card button.player:disabled {
+  cursor: default;
+}
+.card .player.gone {
+  opacity: 1;
+  border-color: #ff8f8f99;
+}
+.card .player small {
+  color: #b8c9d8;
+}
+.card .player output {
+  color: #8edcff;
 }
 
 @media (max-width: 900px) {

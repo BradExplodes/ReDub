@@ -255,10 +255,14 @@ div.player {
 .entry {
   width: min(92vw, 1040px);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(14px, 2.4vh, 28px);
   align-content: safe center;
   font-size: clamp(15px, min(1.5vw, 2.5vh), 24px);
+}
+.entry:has(#hostPanel[hidden]) {
+  width: min(92vw, 520px);
+  grid-template-columns: minmax(0, 1fr);
 }
 .field {
   grid-column: 1/-1;
@@ -330,8 +334,11 @@ div.player {
   background: #ffffffb8;
   border-color: #b4cddd;
 }
+.player:has(.remove):has(output) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding-right: 0.3em;
+}
 .remove {
-  grid-column: 3;
   width: 2em;
   padding: 0;
   font-size: 1.2em;
@@ -382,6 +389,10 @@ div.player {
   }
 }
 @media (max-width: 720px), (max-aspect-ratio: 1/1) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
   .roomBody {
     grid-template-columns: minmax(0, 1fr);
     align-content: safe center;

@@ -12,9 +12,9 @@ const MAX_UPLOAD = 1024 ** 3;
 /**
  * The app's own server. Only this computer can reach it.
  * Friends connect to a separate one (see party.js), which can't see the library.
- * @param {{ packDirs: string[], cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number }} options
+ * @param {{ packDirs: string[], cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number, tunnel?: Function }} options
  */
-export async function startServer({ packDirs, cacheDir, exportDir, partyDir, toolsDir, port = 0 }) {
+export async function startServer({ packDirs, cacheDir, exportDir, partyDir, toolsDir, port = 0, tunnel }) {
   const videos = new VideoCache(cacheDir);
   const exports = new Map();
   let packs = new Map();
@@ -31,7 +31,7 @@ export async function startServer({ packDirs, cacheDir, exportDir, partyDir, too
     return pack;
   }
 
-  const party = new Party({ videos, getPack, dir: partyDir, toolsDir });
+  const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel });
 
   async function exportDub(req, pack) {
     const { file } = await videos.prepare(pack);

@@ -54,8 +54,9 @@ function ownAddresses() {
 }
 
 export class Party {
-  constructor({ videos, getPack, dir, toolsDir }) {
-    Object.assign(this, { videos, getPack, dir, toolsDir });
+  /** Tests pass their own `tunnel`, so they don't need the internet. */
+  constructor({ videos, getPack, dir, toolsDir, tunnel = openTunnel }) {
+    Object.assign(this, { videos, getPack, dir, toolsDir, tunnel });
     this.sockets = new Map(); // player id -> socket
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
     setInterval(() => this.#checkSockets(), 15000).unref();
@@ -99,14 +100,14 @@ export class Party {
     this.link = { kind, status: 'opening' };
     await listen(0, '127.0.0.1');
     const closing = (this.closing = new AbortController());
-    openTunnel({
+    this.tunnel({
       port: server.address().port,
       dir: this.toolsDir,
       signal: closing.signal,
       report: (link) => {
         if (this.lobby !== lobby || closing.signal.aborted) return;
         this.link = { kind, ...link };
-        if (link.url) this.link.code = new URL(link.url).hostname.replace('.trycloudflare.com', '');
+        if (link.url) this.link.code = new URL(link.url).host.replace('.trycloudflare.com', '');
         this.#changed();
       },
     });
@@ -158,12 +159,15 @@ export class Party {
 
   /** Sends everyone the new state, at most about 30 times a second. */
   #changed() {
-    this.pending ??= setTimeout(() => {
-      this.pending = null;
-      if (!this.lobby) return;
-      const state = this.lobby.state();
-      for (const p of this.lobby.players) this.#tell(p, { type: 'state', you: p.id, link: this.link, ...state });
-    }, 30);
+    this.pending ??= setTimeout(() => this.#sendState(), 30);
+  }
+
+  #sendState() {
+    clearTimeout(this.pending);
+    this.pending = null;
+    if (!this.lobby) return;
+    const state = this.lobby.state();
+    for (const p of this.lobby.players) this.#tell(p, { type: 'state', you: p.id, link: this.link, ...state });
   }
 
   #tell(player, message) {
@@ -234,6 +238,7 @@ export class Party {
     } else if (type === 'cue' && player === lobby.leader && ['listen', 'record'].includes(message.mode)) {
       const lead = Math.min(5, Math.max(0, Number(message.lead) || 0));
       lobby.cue(message.mode);
+      this.#sendState(); // everyone has to be on the right line before it starts
       this.#tellOthers(player, { type: 'cue', mode: message.mode, lead });
     } else if (type === 'cut' && player === lobby.leader) {
       if (!message.kept) lobby.uncue();

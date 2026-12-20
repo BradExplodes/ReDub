@@ -33,6 +33,7 @@ export const inParty = () => active;
 const isHost = () => Boolean(me?.host);
 const player = (id) => state.players.find((p) => p.id === id);
 const nameOf = (id) => (id === me.id ? 'You' : player(id)?.name ?? 'Someone');
+const inSentence = (p) => (p.id === me.id ? 'you' : p.name);
 const hostName = () => state.players.find((p) => p.host)?.name ?? 'the host';
 const send = (message) => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message));
 
@@ -196,7 +197,7 @@ function update(next) {
     else paintTurn();
   } else if (state.phase === 'making') {
     if (!making) makeFilm();
-    makingProgress(state.making, state.making ? undefined : isHost() ? 'Collecting everyone’s takes' : `${hostName()}’s computer is putting it together`);
+    makingProgress(state.making, !isHost() ? `${hostName()}’s computer is putting it together` : state.making ? undefined : 'Collecting everyone’s takes');
   } else {
     if (!premiering) openShow();
     paintSeats();
@@ -333,7 +334,7 @@ function roster(list, { pick, remove, everyone, detail, count }) {
 const gettingPack = (p) => {
   if (p.connected === false) return 'Reconnecting…';
   if (!state.pack || p.loaded || p.id === ALL) return null;
-  return state.video.ready || p.progress ? `Getting the pack: ${Math.round(p.progress * 100)}%` : 'Waiting for the pack';
+  return state.video.ready ? `Getting the pack: ${Math.round(p.progress * 100)}%` : 'Waiting for the pack';
 };
 
 function paintLobby() {
@@ -514,7 +515,7 @@ function paintHost() {
         : !state.video.ready
           ? `Getting the video ready: ${Math.round(state.video.progress * 100)}%`
           : late.length
-            ? `Waiting for ${listNames(late.map((p) => nameOf(p.id)))} to get the pack`
+            ? `Waiting for ${listNames(late.map(inSentence))} to get the pack`
             : left
               ? `${plural(left, 'character')}${left === 1 ? ' keeps its' : ' keep their'} original voice`
               : 'Everyone’s cast';
@@ -684,7 +685,7 @@ function paintWatching() {
   let note = '';
   if (together) {
     title = recording ? 'Everyone’s recording' : 'Everyone together';
-    if (!recording && turn.have.length && missing.length) note = `Waiting for ${listNames(missing.map((p) => nameOf(p.id)))}`;
+    if (!recording && turn.have.length && missing.length) note = `Waiting for ${listNames(missing.map(inSentence))}`;
     else if (session?.role === 'follow') note = `${hostName()} starts each take`;
   } else {
     title = !who.connected ? `${name} lost connection` : recording ? `${name} is recording` : boothBusy() === 'listen' ? 'The original line' : `${name}’s turn`;
@@ -782,6 +783,7 @@ function paintQueue() {
       count: (p) => (p.todo ? `${p.done} of ${p.todo}` : ''),
       pick: isHost() && ((id) => player(id) && !player(id).finished && askAbout(player(id))),
     });
+    for (const [i, p] of state.players.entries()) $('#card .roster').children[i].disabled = p.finished;
   }
 }
 

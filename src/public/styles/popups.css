@@ -110,6 +110,9 @@ dialog h2 {
   background: linear-gradient(90deg, #0c96d4, #3fd0ff);
 }
 .switch {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
   cursor: pointer;
   justify-content: space-between;
 }

@@ -87,6 +87,7 @@
   padding: 0 2.2em;
   font-size: clamp(19px, 3.1vmin, 34px);
 }
+#premiere.guest #playFilm,
 #premiere[data-state="working"] :is(#playFilm, .waitHost),
 #premiere[data-state="ready"] .working {
   display: none;
