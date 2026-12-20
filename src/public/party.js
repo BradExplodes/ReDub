@@ -617,7 +617,6 @@ function paintTurn() {
   const leads = together ? isHost() : turn.player === me.id;
   const key = `${turn.number} ${turn.player} ${turn.lines.length}`;
   if (key !== sessionKey) {
-    const again = session?.role === 'record' && leads;
     sessionKey = key;
     if ($('#absent').open) $('#absent').close('wait');
     session = {
@@ -639,22 +638,9 @@ function paintTurn() {
       onFinish: () => post({ type: 'turnDone' }),
       back: askToLeave,
     };
+    $('#card').hidden = true;
     openBooth(session, turn.at);
-    const count = plural(turn.lines.length, 'line');
-    if (leads || together) {
-      sfx('turn');
-      showCard({
-        title: together ? 'Everyone’s up' : again ? `Next up: ${turn.character}` : 'You’re up',
-        text: together
-          ? `${turn.character} · ${count}. You all record at the same moment${leads ? '.' : `, when ${hostName()} starts.`}`
-          : again
-            ? count
-            : `${turn.character} · ${count}`,
-        button: leads ? 'Start' : null,
-      });
-    } else {
-      $('#card').hidden = true;
-    }
+    if (leads || together) sfx('turn');
   } else if (!leads && boothIndex() !== turn.at) {
     goTo(turn.at);
   }
@@ -762,13 +748,10 @@ function paintQueue() {
     $('#watching').hidden = true;
     $('#away').hidden = true;
     if (lines.length) {
+      $('#card').hidden = true;
       openBooth(session);
       sfx('turn');
-      showCard({
-        title: given ? 'A few more lines' : 'You’re up',
-        text: given ? `${hostName()} gave you ${plural(lines.length, 'line')}` : `${plural(lines.length, 'line')} to record. Everyone’s recording at the same time.`,
-        button: 'Start',
-      });
+      if (given) toast(`${hostName()} gave you ${plural(lines.length, 'line')}`);
     } else {
       finishedQueue = true;
       session.lines = [pack.lines[0]];

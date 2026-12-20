@@ -355,26 +355,38 @@ article {
 .open em,
 .star {
   position: absolute;
-  top: 7px;
+  top: 14px;
   border-radius: 50px;
   background: #fffffff0;
   color: #21567d;
 }
 .open em {
-  left: 7px;
+  left: 14px;
   padding: 0.19em 0.7em;
   font-size: 0.75em;
   font-style: normal;
 }
 .star {
-  right: 7px;
-  font-size: 1.33em;
+  right: 14px;
+  display: grid;
+  place-items: center;
   padding: 0;
-  width: 1.55em;
-  height: 1.55em;
+  width: 2.1em;
+  height: 2.1em;
+  box-shadow: 0 1px 4px #12406a30;
+}
+.star svg {
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 2.1;
+  transition: fill 0.2s, color 0.2s;
 }
 .star[aria-pressed="true"] {
-  color: #0078c1;
+  color: #0a8fdc;
+}
+.star[aria-pressed="true"] svg,
+#stars[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 #library footer {
   justify-content: flex-end;

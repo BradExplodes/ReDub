@@ -98,7 +98,7 @@ try {
   const everyone = [host, ...friends];
   const upNow = async () => {
     for (let tries = 0; tries < 100; tries++) {
-      for (const p of everyone) if (await p.evaluate(() => !document.querySelector('#card').hidden && !document.querySelector('#card .primary').hidden)) return p;
+      for (const p of everyone) if (await p.evaluate(() => !document.querySelector('#booth').hidden && !document.querySelector('#record').hidden)) return p;
       if (await host.evaluate(() => !document.querySelector('#premiere').hidden)) return null;
       await host.waitForTimeout(100);
     }
@@ -113,7 +113,6 @@ try {
   let turns = 0;
   let dropped = false;
   for (let p; (p = await upNow()); turns++) {
-    await p.click('#card .primary');
     if (!dropped && p !== host && /of [3-9]|of \d\d/.test(await p.textContent('#line'))) {
       dropped = true;
       await recordLine(p);
@@ -123,7 +122,6 @@ try {
       await p.waitForTimeout(500);
       assert.equal(await p.textContent('#line'), line, 'still on the same line');
       await p.shot('04-back');
-      if (await p.isVisible('#card .primary')) await p.click('#card .primary');
     }
     await finishTurn(p);
   }

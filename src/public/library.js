@@ -59,7 +59,7 @@ export function someStills(count) {
 
 function star(button, p) {
   const on = settings.favourites.includes(p.id);
-  button.textContent = on ? '★' : '☆';
+  if (!button.firstChild) button.innerHTML = '<svg><use href="#i-star"/></svg>';
   button.setAttribute('aria-pressed', on);
   button.setAttribute('aria-label', `${on ? 'Remove from favourites' : 'Favourite'}: ${p.title}`);
 }
@@ -146,7 +146,6 @@ function render({ toTop = false } = {}) {
 function setStars(on) {
   onlyStars = on;
   $('#stars').setAttribute('aria-pressed', on);
-  $('#stars').textContent = `${on ? '★' : '☆'} Favourites`;
 }
 function fromTheTop() {
   page = 0;

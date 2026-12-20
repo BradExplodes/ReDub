@@ -236,7 +236,7 @@
   color: #c4d1dd;
 }
 
-/* Multiplayer: "You're up", and waiting for the others to finish */
+/* Multiplayer: waiting for the others to finish */
 .card {
   position: absolute;
   inset: 0;

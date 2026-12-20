@@ -69,6 +69,7 @@ try {
   await shot('cast');
   await page.click('#enter');
   await page.waitForSelector('#booth:not([hidden])', { timeout: 120000 });
+  await says('#listen', 'Stop'); // the original line plays by itself
   await page.waitForTimeout(900);
   await shot('booth');
   assert.ok(await page.isDisabled('#next'), 'no moving on without a take');
@@ -94,6 +95,7 @@ try {
   // Second line: cancel in the run-up, which keeps nothing, then record everything that's left.
   await page.keyboard.press('ArrowRight');
   await says('#line', 'Line 2');
+  await says('#listen', 'Stop');
   await page.keyboard.press(' ');
   await says('#record', 'Ready in');
   await page.keyboard.press(' ');

@@ -116,6 +116,7 @@ export function refreshBooth() {
   for (const id of ['listen', 'record', 'next']) $(`#${id}`).hidden = session.role !== 'record';
 }
 
+/** Shows a line. Whoever has the controls hears the original straight away. */
 export function goTo(i) {
   stop(false);
   index = i;
@@ -127,6 +128,9 @@ export function goTo(i) {
   video.currentTime = line.times[0];
   refreshBooth();
   draw(-lead);
+  // Wait a moment, so other players hear about the new line before the cue to play it.
+  const shown = session;
+  if (shown.role === 'record') queueMicrotask(() => session === shown && index === i && !run && start('listen'));
 }
 
 export function openBooth(newSession, at = 0) {

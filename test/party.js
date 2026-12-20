@@ -95,7 +95,9 @@ try {
   await Promise.all([alex, sam, jess].map((p) => p.on('booth')));
   await alex.waitForTimeout(600);
   await shots('06-turn', alex, sam, jess);
-  await alex.click('#card .primary');
+  // The original plays by itself, for everyone.
+  await sam.says('#watching strong', 'The original line');
+  await alex.says('#listen', 'Original');
   const heard = () => Promise.all([sam, jess].map((p) => p.evaluate(() => window.sounds)));
   const before = await heard();
   await alex.keyboard.press('l');
@@ -117,19 +119,17 @@ try {
     }
   };
   await turnOf(alex);
-  await sam.says('#card h2', 'You’re up');
+  await sam.waitForSelector('#record:not([hidden])');
   await alex.says('#watching', 'Sam');
   await alex.waitForTimeout(500);
   await shots('08-next', alex, sam);
-  await sam.click('#card .primary');
   await turnOf(sam);
 
   // Everyone, at the same moment. The host leads.
-  await alex.says('#card h2', 'Everyone’s up');
-  await jess.says('#card p', 'when Alex starts');
+  await alex.waitForSelector('#record:not([hidden])');
+  await jess.says('#watching strong', 'Everyone');
   await alex.waitForTimeout(300);
   await jess.shot('09-everyone');
-  await alex.click('#card .primary');
   await alex.keyboard.press(' ');
   await alex.waitForTimeout(800);
   await shots('10-together', alex, jess);
@@ -176,13 +176,11 @@ try {
   await alex.waitForSelector('#startGame:not(:disabled)');
   await alex.click('#startGame');
   await sam.says('#card h2', 'You’re done');
-  await jess.says('#card h2', 'You’re up');
+  await jess.waitForSelector('#record:not([hidden])');
   await sam.waitForTimeout(400);
   await sam.shot('14-same-time');
-  await jess.click('#card .primary');
   await jess.keyboard.press(' ');
   await jess.says('#record', 'Retake');
-  await alex.click('#card .primary');
   for (let i = 0; i < 13; i++) {
     await alex.keyboard.press(' ');
     await alex.says('#record', 'Retake');
@@ -197,8 +195,7 @@ try {
   await alex.waitForTimeout(400);
   await alex.shot('16-absent');
   await alex.locator('#absentGive .player', { hasText: 'Sam' }).click();
-  await sam.says('#card h2', 'A few more lines');
-  await sam.click('#card .primary');
+  await sam.says('#toast', 'gave you 3 lines');
   for (let i = 0; i < 3; i++) {
     await sam.keyboard.press(' ');
     await sam.says('#record', 'Retake');
