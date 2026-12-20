@@ -114,19 +114,26 @@ export class Party {
   }
 
   /** Ends whatever is running: your own lobby, or your place in someone else's. */
-  async close() {
-    const { server, sockets } = this;
+  close() {
+    return (this.goodbye = Promise.resolve(this.goodbye).catch(() => {}).then(() => this.#close()));
+  }
+
+  async #close() {
+    const { server, sockets, closing } = this;
     this.remote = null;
     this.lobby = null;
     this.server = null;
     this.sockets = new Map();
-    this.closing?.abort();
-    for (const ws of sockets.values()) {
+    // The link stays open until everyone has heard the goodbye, or has had long enough to.
+    const heard = [...sockets.values()].map((ws) => {
+      const gone = new Promise((resolve) => ws.once('close', resolve));
       send(ws, { type: 'closed', reason: HOST_LEFT });
       ws.close();
-    }
+      return gone;
+    });
+    await Promise.race([Promise.all(heard), wait(2000)]);
+    closing?.abort();
     if (!server) return;
-    await wait(150); // lets the goodbye out
     server.close();
     server.closeAllConnections();
     this.sound = null;

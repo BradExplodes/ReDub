@@ -2,12 +2,10 @@
 // Each has a microphone with its own tone, so the finished video shows who ended up where.
 // Usage: node test/party.js <pack folder> [--link]   (--link goes through a real Cloudflare link)
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import ffmpeg from 'ffmpeg-static';
-import { chromium } from 'playwright-core';
 import { startServer } from '../src/server/server.js';
+import { makePlayers, recordLine } from './players.js';
 
 const [packDir, ...flags] = process.argv.slice(2);
 const realLink = flags.includes('--link');
@@ -29,54 +27,7 @@ const options = (name, packs) => ({
 const hostApp = await startServer(options('host', [path.join(out, 'packs')]));
 const friendApp = await startServer(options('friend', []));
 
-const browsers = [];
-const problems = [];
-async function player(name, url, tone) {
-  const wav = path.join(out, `${name}.wav`);
-  execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', `sine=${tone}:d=30`, '-ar', '48000', wav]);
-  const browser = await chromium.launch({
-    channel: 'msedge',
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
-  });
-  browsers.push(browser);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
-  await context.addInitScript(() => {
-    localStorage.getItem('redub-settings') ?? localStorage.setItem('redub-settings', '{"delay":0.5,"tail":0}');
-    window.sounds = 0;
-    window.mics = 0;
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      window.sounds++;
-      return start.apply(this, args);
-    };
-    const ask = MediaDevices.prototype.getUserMedia;
-    MediaDevices.prototype.getUserMedia = function (...args) {
-      window.mics++;
-      return ask.apply(this, args);
-    };
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(realLink ? 60000 : 20000);
-  page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
-  page.on('console', (m) => m.type() === 'error' && problems.push(`${name}: ${m.text()}`));
-  await page.goto(url);
-  return Object.assign(page, {
-    called: name,
-    says: (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent.includes(t), [selector, text]),
-    on: (screen) => page.waitForSelector(`#${screen}:not([hidden])`),
-    shot: (file) => page.screenshot({ path: path.join(out, `${file}-${name}.png`) }),
-  });
-}
-const shots = (name, ...pages) => Promise.all(pages.map((p) => p.shot(name)));
-
-async function recordLine(page) {
-  const line = await page.textContent('#line');
-  await page.keyboard.press(' ');
-  await page.says('#record', 'Retake');
-  await page.waitForSelector('#next:not(:disabled)');
-  await page.keyboard.press('ArrowRight');
-  await page.waitForFunction((was) => document.querySelector('#line').textContent !== was || document.querySelector('#booth').hidden || !document.querySelector('#card').hidden || document.querySelector('#record').hidden, line);
-}
+const { player, shots, problems, close, photographFailure } = makePlayers(out, realLink ? 60000 : 20000);
 
 let failed;
 try {
@@ -266,10 +217,9 @@ try {
   console.log('Multiplayer passed');
 } catch (error) {
   failed = error;
-  let i = 0;
-  for (const b of browsers) for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(out, `failed-${i++}.png`) }).catch(() => {});
+  await photographFailure();
 }
-for (const b of browsers) await b.close();
+await close();
 await Promise.all([hostApp.close(), friendApp.close()]);
 if (failed) {
   console.error(problems.join('\n'));

@@ -190,7 +190,7 @@ function update(next) {
     paintLobby();
   } else if (!pack?.ready) {
     // Came back after a refresh, and the pack is still on its way.
-    show(isHost() ? 'host' : 'guest');
+    if (pack) show(isHost() ? 'host' : 'guest');
     paintLobby();
   } else if (state.phase === 'recording') {
     if (state.sameTime) paintQueue();
@@ -278,7 +278,7 @@ async function loadPack() {
     if (key !== packKey) return;
     pack = loading;
     fillWalls();
-    paintLobby();
+    update(state); // now there's something to show
     await loadLines(loading, (p) => tell(p * 0.2));
     await waitForVideo(key);
     if (isHost()) {
@@ -340,10 +340,9 @@ const gettingPack = (p) => {
 function paintLobby() {
   if (state.phase === 'lobby') {
     if (isHost()) {
-      if (place === 'host' && !state.pack) place = 'room';
-      if (place !== 'library') show(place);
+      if (place === 'room' || (place === 'host' && pack)) show(place);
     } else {
-      show(state.pack ? 'guest' : 'room');
+      show(state.pack && pack ? 'guest' : 'room');
     }
   }
   for (const box of $$('.sameTime')) box.checked = state.sameTime;
@@ -422,7 +421,8 @@ function choosePack() {
     choose(p) {
       place = 'host';
       if (state.pack?.id !== p.id) send({ type: 'pack', id: p.id });
-      else paintLobby();
+      else if (pack) paintLobby();
+      else loadPack();
     },
   });
 }
