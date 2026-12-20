@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test/output/
+# Packs contain other people's footage, so keep them out of the repo
+example_dub_packs/
+# Style mock-ups, which contain stills from the example packs
+design/

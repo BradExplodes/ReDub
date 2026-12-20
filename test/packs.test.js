@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { parseConfig } from '../src/server/godot-config.js';
+import { findPacks, importPack, packFiles, readPack } from '../src/server/packs.js';
+
+async function temp(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'redub-test-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function write(dir, files) {
+  await fs.mkdir(dir, { recursive: true });
+  for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(dir, name), body);
+}
+
+test('parses Godot values', () => {
+  const { data } = parseConfig(
+    '\uFEFF[data]\r\n\r\ncaption="a \\"b\\"\nsecond; = line"\r\ntimes=[0.000, 3.5]\r\n' +
+      'names=Array[String](["A", "B"])\npacked=PackedStringArray("C", "D")\non=true\nd={"k": 1}\n',
+  );
+  assert.deepEqual(data, {
+    caption: 'a "b"\nsecond; = line',
+    times: [0, 3.5],
+    names: ['A', 'B'],
+    packed: ['C', 'D'],
+    on: true,
+    d: { k: 1 },
+  });
+});
+
+test('a broken value does not lose the other keys', () => {
+  assert.deepEqual(parseConfig('[data]\nbad=what is this\ngood=1').data, { good: 1 });
+  assert.deepEqual(parseConfig('[data]\ngood=1\nbad="never closed').data, { good: 1 });
+});
+
+test('reads a pack, sorts lines and keeps references inside it', async (t) => {
+  const root = await temp(t);
+  await write(root, { 'secret.png': 'x' });
+  const dir = path.join(root, 'Pack');
+  await write(dir, {
+    'dub_video.ogv': '',
+    '_backing_track.MP3': '',
+    'icon.png': '',
+    '_pack_info.ini': '[data]\ntitle="T"\nicon="icon.png"',
+    '01_a.mp3': '',
+    '01_a.txt': '[data]\ncaption="Hi"\nimage="../secret.png"\ndub_timestamps=[9.0, 2.0]\ndub_characters=["A"]',
+    '02_b.wav': '',
+    '02_b.txt': '[data]\ndub_timestamps=[1.0]',
+    'extra.mp3': '',
+  });
+  const pack = await readPack(dir);
+  assert.equal(pack.problem, null);
+  assert.equal(pack.backing, '_backing_track.MP3');
+  assert.deepEqual(
+    pack.lines.map((l) => [l.audio, l.times, l.characters, l.image]),
+    [
+      ['02_b.wav', [1], ['Unnamed'], 'icon.png'],
+      ['01_a.mp3', [2, 9], ['A'], 'icon.png'],
+    ],
+  );
+  assert.ok(!packFiles(pack).has('../secret.png'));
+});
+
+test('imports nested folders without overwriting, and rejects non-packs', async (t) => {
+  const root = await temp(t);
+  const library = path.join(root, 'library');
+  const download = path.join(root, 'download');
+  await write(path.join(download, 'Pack'), { 'dub_video.ogv': '', '_pack_info.ini': '[data]\ntitle="T"' });
+  await importPack(download, library);
+  await importPack(download, library);
+  assert.equal((await findPacks(library)).length, 2);
+
+  await write(path.join(root, 'nope'), { 'a.txt': '' });
+  await assert.rejects(importPack(path.join(root, 'nope'), library), /No dub pack/);
+  assert.deepEqual((await fs.readdir(library)).sort(), ['Pack', 'Pack (2)']);
+});

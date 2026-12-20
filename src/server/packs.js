@@ -1,0 +1,184 @@
+import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import yauzl from 'yauzl';
+import { parseConfig } from './godot-config.js';
+
+const AUDIO = ['.mp3', '.wav', '.ogg'];
+const IMAGE = ['.png', '.jpg', '.jpeg', '.webp'];
+// Packs use .ogv. The others cost nothing to accept.
+const VIDEO = ['.ogv', '.mp4', '.webm', '.mkv'];
+const MAX_DEPTH = 3;
+const MAX_UNZIPPED = 8 * 1024 ** 3;
+
+const split = (file) => {
+  const ext = path.extname(file);
+  return { base: file.slice(0, file.length - ext.length), ext: ext.toLowerCase() };
+};
+
+async function readConfig(file) {
+  try {
+    const config = parseConfig(await fs.readFile(file, 'utf8'));
+    return { ...config[''], ...config.data };
+  } catch {
+    return {};
+  }
+}
+
+const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+const asText = (v) => (typeof v === 'string' ? v.trim() : '');
+
+/** Reads one folder. Returns null when it isn't a dub pack at all. */
+export async function readPack(dir) {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  // Only plain files directly in the folder can be referenced, so metadata
+  // can't point at anything outside the pack.
+  const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+  const byLower = new Map(files.map((f) => [f.toLowerCase(), f]));
+  const find = (base, exts) => {
+    for (const ext of exts) {
+      const hit = byLower.get((base + ext).toLowerCase());
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const named = (name, exts) => {
+    const hit = byLower.get(asText(name).toLowerCase());
+    return hit && exts.includes(split(hit).ext) ? hit : null;
+  };
+
+  const video = find('dub_video', VIDEO);
+  const infoFile = byLower.get('_pack_info.ini');
+  if (!video && !infoFile) return null;
+
+  const info = infoFile ? await readConfig(path.join(dir, infoFile)) : {};
+  const icon = named(info.icon, IMAGE) ?? find('_icon', IMAGE) ?? find('icon', IMAGE);
+  const filler = find('_pack_filler_image', IMAGE) ?? icon;
+
+  const lines = [];
+  for (const file of files) {
+    const { base, ext } = split(file);
+    if (!AUDIO.includes(ext) || base.startsWith('_')) continue;
+    const metaFile = byLower.get(`${base}.txt`.toLowerCase());
+    const meta = metaFile ? await readConfig(path.join(dir, metaFile)) : {};
+    const times = asList(meta.dub_timestamps).filter((t) => typeof t === 'number' && t >= 0);
+    if (!times.length) continue;
+    const characters = asList(meta.dub_characters).map(asText).filter(Boolean);
+    lines.push({
+      audio: file,
+      image: named(meta.image, IMAGE) ?? find(base, IMAGE) ?? filler,
+      caption: asText(meta.caption),
+      times: times.sort((a, b) => a - b),
+      characters: characters.length ? characters : ['Unnamed'],
+    });
+  }
+  lines.sort((a, b) => a.times[0] - b.times[0]);
+
+  let problem = null;
+  if (!video) problem = 'This pack has no dub_video file.';
+  else if (!lines.length) problem = 'None of the clips in this pack have dub timestamps.';
+
+  return {
+    id: createHash('sha1').update(path.resolve(dir)).digest('hex').slice(0, 16),
+    dir,
+    title: asText(info.title) || path.basename(dir),
+    authors: asList(info.authors).map(asText).filter(Boolean),
+    readme: asText(info.readme),
+    icon,
+    video,
+    backing: find('_backing_track', AUDIO),
+    lines,
+    problem,
+  };
+}
+
+/** Finds packs in a folder, including packs nested inside wrapper folders. */
+export async function findPacks(root, depth = 0) {
+  let entries;
+  try {
+    entries = await fs.readdir(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  if (depth > 0) {
+    const pack = await readPack(root);
+    if (pack) return [pack];
+  }
+  if (depth >= MAX_DEPTH) return [];
+  const folders = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.'));
+  const found = await Promise.all(folders.map((e) => findPacks(path.join(root, e.name), depth + 1)));
+  return found.flat();
+}
+
+/** The parts of a pack that a client needs. Leaves out paths on this computer. */
+export function publicPack({ dir, video, ...pack }) {
+  return pack;
+}
+
+/** Every file a client is allowed to request from a pack. */
+export function packFiles(pack) {
+  return new Set([pack.icon, pack.backing, ...pack.lines.flatMap((l) => [l.audio, l.image])].filter(Boolean));
+}
+
+async function freeName(dir, name) {
+  for (let n = 1; ; n++) {
+    const target = path.join(dir, n === 1 ? name : `${name} (${n})`);
+    try {
+      await fs.access(target);
+    } catch {
+      return target;
+    }
+  }
+}
+
+/**
+ * Extracts plain files only. Links are never created, and yauzl itself rejects
+ * absolute and ".." names, so nothing can be written outside `dir`.
+ */
+async function unzip(file, dir) {
+  const zip = await yauzl.openPromise(file);
+  let total = 0;
+  for await (const entry of zip.eachEntry()) {
+    const type = (entry.externalFileAttributes >>> 16) & 0o170000;
+    const isPlainFile = type === 0 || type === 0o100000;
+    if (entry.fileName.endsWith('/') || entry.fileName.startsWith('__MACOSX/') || !isPlainFile) continue;
+    total += entry.uncompressedSize;
+    if (total > MAX_UNZIPPED) throw new Error('That .zip is too large.');
+    const target = path.join(dir, entry.fileName);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await pipeline(await zip.openReadStreamPromise(entry), createWriteStream(target));
+  }
+}
+
+/** Copies a folder or .zip into the library. Returns the titles that were added. */
+export async function importPack(source, library) {
+  await fs.mkdir(library, { recursive: true });
+  // Staged inside the library so the final rename stays on one drive.
+  const staging = await fs.mkdtemp(path.join(library, '.import-'));
+  try {
+    const isDir = (await fs.stat(source)).isDirectory();
+    const name = isDir ? path.basename(source) : split(path.basename(source)).base.trim();
+    const inner = path.join(staging, name);
+    if (isDir) {
+      const relative = path.relative(path.resolve(source), path.resolve(library));
+      if (!relative.startsWith('..') && !path.isAbsolute(relative)) {
+        throw new Error('That folder contains your ReDub library.');
+      }
+      await fs.cp(source, inner, { recursive: true });
+    } else if (split(source).ext === '.zip') {
+      await unzip(source, inner);
+    } else {
+      throw new Error('Only folders and .zip files can be added. Extract other archives first.');
+    }
+    const packs = await findPacks(staging);
+    if (!packs.length) throw new Error('No dub pack found in there. A pack needs a dub_video.ogv file.');
+    for (const pack of packs) {
+      await fs.rename(pack.dir, await freeName(library, path.basename(pack.dir)));
+    }
+    return packs.map((p) => p.title);
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true });
+  }
+}

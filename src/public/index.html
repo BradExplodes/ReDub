@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ReDub</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="title">
+    <i data-art="mascot"></i>
+    <div class="title-side">
+      <h1 class="logo"><span>Re</span>Dub</h1>
+      <button id="play-game" class="key big">Play</button>
+      <button data-settings class="key">Settings</button>
+      <button id="quit" class="key">Quit</button>
+    </div>
+  </main>
+
+  <main id="library" hidden>
+    <header>
+      <button class="key round" data-back aria-label="Back to title"><i data-art="back"></i></button>
+      <h1 class="label">Pick a tape</h1>
+      <input id="search" type="search" placeholder="Search" aria-label="Search packs">
+      <button data-settings class="key round" aria-label="Settings"><i data-art="gear"></i></button>
+    </header>
+    <div class="shelves">
+      <ul id="packs"></ul>
+      <div id="no-packs" class="note" hidden>
+        <h2>The shelf is empty!</h2>
+        <p>Drop a dub pack’s folder or .zip anywhere in this window to add it.</p>
+      </div>
+    </div>
+    <footer id="import-actions">
+      <button id="add-zip" class="key">Add .zip</button>
+      <button id="add-folder" class="key">Add folder</button>
+      <button id="reveal" class="key">Open packs folder</button>
+    </footer>
+  </main>
+
+  <main id="cast" hidden>
+    <header>
+      <button class="key round" data-back aria-label="Back to the shelf"><i data-art="back"></i></button>
+      <h1 class="label">Who are you voicing?</h1>
+      <button data-settings class="key round" aria-label="Settings"><i data-art="gear"></i></button>
+    </header>
+    <div class="cast-body">
+      <div class="cast-pack">
+        <div id="cast-tape"></div>
+        <p id="cast-readme"></p>
+      </div>
+      <div id="characters"></div>
+    </div>
+    <footer>
+      <p id="prepare" role="status"></p>
+      <button id="start" class="key big">Enter the booth</button>
+    </footer>
+  </main>
+
+  <main id="booth" hidden>
+    <header>
+      <button class="key round" data-back aria-label="Back to casting"><i data-art="back"></i></button>
+      <h1 class="label" data-pack-title></h1>
+      <button data-settings class="key round" aria-label="Settings"><i data-art="gear"></i></button>
+    </header>
+    <div class="room">
+      <div class="left-wall">
+        <div id="sign" class="sign">
+          <div class="bulbs"><i></i><i></i><i></i></div>
+          <strong>Recording</strong>
+        </div>
+        <div class="script">
+          <p id="line-number"></p>
+          <h2 id="speaker"></h2>
+          <p id="caption"></p>
+        </div>
+      </div>
+      <div class="tv">
+        <i data-art="antenna"></i>
+        <div class="tube">
+          <video id="booth-video" muted playsinline preload="auto"></video>
+          <div id="stamp" hidden></div>
+        </div>
+      </div>
+      <div class="right-wall">
+        <p id="bubble" class="bubble" role="status"></p>
+        <i data-art="mascot"></i>
+      </div>
+    </div>
+    <div class="deck">
+      <i data-art="reel"></i>
+      <canvas id="tape"></canvas>
+      <i data-art="reel"></i>
+    </div>
+    <div class="desk">
+      <ol id="lines"></ol>
+      <div class="controls">
+        <div>
+          <button id="listen" class="key"><i data-art="ear"></i> Original <kbd>L</kbd></button>
+          <button id="hear" class="key"><i data-art="play"></i> My take <kbd>H</kbd></button>
+        </div>
+        <button id="record"><span></span><b></b><kbd>Space</kbd></button>
+        <div>
+          <button id="next" class="key">Next line <i data-art="next"></i></button>
+          <button id="to-premiere" class="key ticket">Premiere</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <main id="premiere" hidden>
+    <header>
+      <button class="key round" data-back aria-label="Back to the booth"><i data-art="back"></i></button>
+      <h1 class="label" data-pack-title></h1>
+      <button data-settings class="key round" aria-label="Settings"><i data-art="gear"></i></button>
+    </header>
+    <div class="theatre">
+      <div class="curtain"></div>
+      <div class="tv">
+        <i data-art="antenna"></i>
+        <div class="tube" id="screening">
+          <video id="premiere-video" muted playsinline preload="auto"></video>
+          <div id="card" class="card">
+            <p id="card-top"></p>
+            <h2 id="card-title"></h2>
+            <p id="card-credits"></p>
+          </div>
+        </div>
+      </div>
+      <div class="curtain"></div>
+    </div>
+    <div class="vcr">
+      <div class="transport">
+        <button id="play" class="key round"></button>
+        <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Position">
+        <span id="clock"></span>
+        <button id="fullscreen" class="key round" aria-label="Full screen"><i data-art="wide"></i></button>
+      </div>
+      <div class="mix">
+        <label>Voices <input id="voice" type="range" min="0" max="2" step="0.05"></label>
+        <label>Background <input id="backing" type="range" min="0" max="2" step="0.05"></label>
+        <label>My timing <input id="sync" type="range" min="-0.4" max="0.4" step="0.01"><output id="sync-value"></output></label>
+        <button id="save" class="key big">Save video</button>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+      <label class="row">Microphone <select id="device"></select></label>
+      <div class="row">Mic level <div class="vu" aria-hidden="true"><i id="vu"></i></div></div>
+      <label class="row">Countdown before recording
+        <span><input id="delay" type="range" min="0" max="5" step="0.5"><output id="delay-value"></output></span></label>
+      <label class="row">Extra time after each line
+        <span><input id="tail" type="range" min="0" max="3" step="0.1"><output id="tail-value"></output></span></label>
+      <label class="row">Game sounds
+        <span><input id="sounds" type="range" min="0" max="1" step="0.05"><output id="sounds-value"></output></span></label>
+      <label class="row">Reduce background noise <input id="noise" type="checkbox"></label>
+      <label class="row">Hear my takes before the premiere <input id="hear-takes" type="checkbox"></label>
+      <label class="row" id="window-row">Full screen <input id="window-full" type="checkbox"></label>
+      <button class="key big">Done</button>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Leave the booth?</h2>
+      <p>Your recorded takes will be lost.</p>
+      <div class="choices">
+        <button value="stay" class="key big">Keep dubbing</button>
+        <button value="leave" class="key">Leave</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="drop" hidden><p>Drop it on the shelf!</p></div>
+  <div id="toast" class="note" role="status" hidden></div>
+  <div id="iris" aria-hidden="true"></div>
+</body>
+</html>
