@@ -3,6 +3,7 @@ import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { createExtractorFromFile } from 'node-unrar-js';
 import yauzl from 'yauzl';
 import { parseConfig } from './godot-config.js';
 
@@ -29,6 +30,28 @@ async function readConfig(file) {
 
 const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const asText = (v) => (typeof v === 'string' ? v.trim() : '');
+
+/**
+ * Extracts a .rar. Names are checked so nothing lands outside `dir`, and the
+ * sizes are added up first, so a small file can't fill the disk.
+ */
+async function unrar(file, dir) {
+  const extractor = await createExtractorFromFile({
+    filepath: file,
+    targetPath: dir,
+    filenameTransform(name) {
+      const target = path.resolve(dir, name);
+      if (!target.startsWith(path.resolve(dir) + path.sep)) throw new Error('That .rar has files that point outside it.');
+      return path.relative(dir, target);
+    },
+  });
+  const headers = [...extractor.getFileList().fileHeaders];
+  if (headers.some((h) => h.flags.encrypted)) throw new Error('That .rar needs a password, so it can’t be added.');
+  if (headers.reduce((total, h) => total + h.unpSize, 0) > MAX_UNZIPPED) throw new Error('That .rar is too large.');
+  // Nothing is written until the list of files is read.
+  const { files } = extractor.extract({ files: (h) => !h.flags.directory && !h.name.startsWith('__MACOSX') });
+  for (const _ of files);
+}
 
 /** Remembers where a downloaded pack came from, so it can be shown as already added. */
 export const SOURCE_FILE = '.redub-source.json';
@@ -173,8 +196,8 @@ async function unzip(file, dir) {
 const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 120);
 
 /**
- * Copies a folder or .zip into the library. Returns the titles that were added.
- * `name` is used for a pack whose files sit at the top of the .zip, and `origin` is saved with each pack.
+ * Copies a folder, .zip or .rar into the library. Returns the titles that were added.
+ * `name` is used for a pack whose files sit at the top of the archive, and `origin` is saved with each pack.
  */
 export async function importPack(source, library, { name: given, origin } = {}) {
   await fs.mkdir(library, { recursive: true });
@@ -182,7 +205,7 @@ export async function importPack(source, library, { name: given, origin } = {}) 
   const staging = await fs.mkdtemp(path.join(library, '.import-'));
   try {
     const isDir = (await fs.stat(source)).isDirectory();
-    const name = (given && safeName(given.replace(/\.zip$/i, ''))) || (isDir ? path.basename(source) : split(path.basename(source)).base.trim());
+    const name = (given && safeName(given.replace(/\.(zip|rar)$/i, ''))) || (isDir ? path.basename(source) : split(path.basename(source)).base.trim());
     const inner = path.join(staging, name);
     if (isDir) {
       const relative = path.relative(path.resolve(source), path.resolve(library));
@@ -192,8 +215,13 @@ export async function importPack(source, library, { name: given, origin } = {}) 
       await fs.cp(source, inner, { recursive: true });
     } else if (split(source).ext === '.zip') {
       await unzip(source, inner);
+    } else if (split(source).ext === '.rar') {
+      await fs.mkdir(inner, { recursive: true });
+      await unrar(source, inner).catch((error) => {
+        throw error.message?.startsWith('That .rar') ? error : new Error('That .rar couldn’t be opened. It may be damaged.');
+      });
     } else {
-      throw new Error('Only folders and .zip files can be added. Extract other archives first.');
+      throw new Error('Only folders, .zip and .rar files can be added. Extract other archives first.');
     }
     const packs = await findPacks(staging);
     if (!packs.length) throw new Error('No dub pack found in there. A pack needs a dub_video.ogv file.');

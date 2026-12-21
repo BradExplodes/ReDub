@@ -81,10 +81,10 @@ function card(p) {
   return node;
 }
 
-/** What a pack is doing right now: '', 'waiting', 'downloading', 'adding', 'have', 'failed', or 'locked' if it isn't a .zip. */
+/** What a pack is doing right now: '', 'waiting', 'downloading', 'adding', 'have', 'failed', or 'locked' if ReDub can't open its file. */
 function stateOf(p) {
   if (owned.has(p.id)) return 'have';
-  if (p.archive && p.archive !== 'zip') return 'locked';
+  if (p.archive && !['zip', 'rar'].includes(p.archive)) return 'locked';
   const job = jobs.get(p.id);
   if (job && ACTIVE.includes(job.state)) return job.state;
   return failed.has(p.id) ? 'failed' : '';

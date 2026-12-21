@@ -221,11 +221,11 @@ function addPanel(box) {
   const zone = el(
     'div',
     { className: 'dropZone', innerHTML: svg },
-    el('p', { textContent: 'Drop a dub pack’s folder or .zip anywhere in this window' }),
+    el('p', { textContent: 'Drop a dub pack’s folder, .zip or .rar anywhere in this window' }),
     el(
       'div',
       {},
-      el('button', { type: 'button', textContent: 'Choose .zip', onclick: () => choose('zip') }),
+      el('button', { type: 'button', textContent: 'Choose file', onclick: () => choose('zip') }),
       el('button', { type: 'button', textContent: 'Choose folder', onclick: () => choose('folder') }),
     ),
   );

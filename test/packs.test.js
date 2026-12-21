@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseConfig } from '../src/server/godot-config.js';
 import { findPacks, importPack, packFiles, readPack } from '../src/server/packs.js';
+import { makeRar } from './gamebanana-standin.js';
 
 async function temp(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'redub-test-'));
@@ -77,4 +78,27 @@ test('imports nested folders without overwriting, and rejects non-packs', async 
   await write(path.join(root, 'nope'), { 'a.txt': '' });
   await assert.rejects(importPack(path.join(root, 'nope'), library), /No dub pack/);
   assert.deepEqual((await fs.readdir(library)).sort(), ['Pack', 'Pack (2)']);
+});
+
+test('imports a .rar, keeping everything inside the library', async (t) => {
+  const root = await temp(t);
+  const library = path.join(root, 'library');
+  const rar = path.join(root, 'Shared.rar');
+  await fs.writeFile(
+    rar,
+    makeRar({
+      'Pack/dub_video.ogv': 'video',
+      'Pack/_pack_info.ini': '[data]\ntitle="From a rar"',
+      'Pack/01_a.mp3': 'sound',
+      'Pack/01_a.txt': '[data]\ndub_timestamps=[1.0]',
+      '../escaped.txt': 'should not land outside',
+    }),
+  );
+  assert.deepEqual(await importPack(rar, library), ['From a rar']);
+  assert.deepEqual(await fs.readdir(root), ['library', 'Shared.rar']);
+  const [pack] = await findPacks(library);
+  assert.equal(pack.lines.length, 1);
+
+  await fs.writeFile(rar, 'not really a rar');
+  await assert.rejects(importPack(rar, library), /couldn’t be opened/);
 });

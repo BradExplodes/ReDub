@@ -48,6 +48,7 @@ test('lists dub packs, with search and categories passed on safely', async (t) =
       [1, 'Pack 1', 'Pothas', 'Movies', false, false, 'zip'],
       [2, 'Pack 2', 'Pothas', 'Movies', true, false, 'zip'],
       [4, 'Pack 4', 'Pothas', 'Movies', false, false, '7z'],
+      [5, 'Pack 5', 'Pothas', 'Movies', false, false, 'rar'],
     ],
   );
   assert.equal(page.packs[0].image, '/gamebanana/images/img/ss/mods/530-a.jpg');
@@ -96,6 +97,17 @@ test('downloads a pack into the library and remembers it', async (t) => {
   assert.equal((await gamebanana.list({})).packs[0].installed, true);
   gamebanana.dismiss(1);
   assert.deepEqual(gamebanana.status(), []);
+});
+
+test('downloads a .rar pack too', async (t) => {
+  const { gamebanana, library } = await setUp(t);
+  gamebanana.download(5, 'Diner in a rar');
+  const job = await finished(gamebanana, 5);
+  assert.equal(job.state, 'done', job.error);
+  const [pack] = await findPacks(library);
+  assert.equal(path.basename(pack.dir), 'Diner in a rar');
+  assert.deepEqual(pack.origin, { gamebanana: 5 });
+  assert.equal(pack.lines.length, 1);
 });
 
 test('refuses damaged downloads and files from anywhere else', async (t) => {

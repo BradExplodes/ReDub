@@ -42,12 +42,46 @@ export function makeZip(files) {
   return Buffer.concat([...local, ...central, end]);
 }
 
-export const PACK = makeZip({
+/** A .rar with its files stored as they are (RAR 4), since nothing here can make real ones. */
+export function makeRar(files) {
+  const block = (type, flags, body, data = Buffer.alloc(0)) => {
+    const head = Buffer.alloc(5);
+    head.writeUInt8(type, 0);
+    head.writeUInt16LE(flags, 1);
+    head.writeUInt16LE(7 + body.length, 3);
+    const crc = Buffer.alloc(2);
+    crc.writeUInt16LE(crc32(Buffer.concat([head, body])) & 0xffff);
+    return Buffer.concat([crc, head, body, data]);
+  };
+  const parts = [Buffer.from('Rar!\x1a\x07\x00', 'latin1'), block(0x73, 0, Buffer.alloc(6))];
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const nameBytes = Buffer.from(name.replace(/\//g, '\\'));
+    const body = Buffer.alloc(25);
+    body.writeUInt32LE(data.length, 0); // packed size
+    body.writeUInt32LE(data.length, 4); // unpacked size
+    body.writeUInt8(2, 8); // made on Windows
+    body.writeUInt32LE(crc32(data), 9);
+    body.writeUInt32LE(0x5a210000, 13); // date
+    body.writeUInt8(20, 17); // version needed
+    body.writeUInt8(0x30, 18); // stored
+    body.writeUInt16LE(nameBytes.length, 19);
+    body.writeUInt32LE(0x20, 21); // a plain file
+    parts.push(block(0x74, 0x8000, Buffer.concat([body, nameBytes]), data));
+  }
+  parts.push(Buffer.from([0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00]));
+  return Buffer.concat(parts);
+}
+
+const PACK_FILES = {
   '_pack_info.ini': '[data]\ntitle="Diner"\nauthors=["Pothas"]',
   'dub_video.ogv': 'video',
   '01_nikki.ogg': 'sound',
   '01_nikki.ini': '[data]\ndub_timestamps=[1.5]\ndub_characters=["Nikki"]',
-});
+};
+export const RAR = makeRar(PACK_FILES);
+
+export const PACK = makeZip(PACK_FILES);
 export const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
 
 /** Answers like GameBanana does, and notes what it was asked. */
@@ -58,6 +92,7 @@ export async function standIn(pack = PACK) {
     2: { _sFile: 'broken.zip', _nFilesize: pack.length, _sDownloadUrl: '/dl/1', _sMd5Checksum: '0'.repeat(32) },
     3: { _sFile: 'elsewhere.zip', _nFilesize: 10, _sDownloadUrl: 'https://example.com/pack.zip' },
     4: { _sFile: 'pack.7z', _nFilesize: 10, _sDownloadUrl: '/dl/1' },
+    5: { _sFile: 'diner.rar', _nFilesize: RAR.length, _sDownloadUrl: '/dl/5', _sMd5Checksum: md5(RAR) },
   };
   const server = http.createServer((req, res) => {
     asked.push(req.url);
@@ -67,12 +102,12 @@ export async function standIn(pack = PACK) {
     if (url.pathname === '/apiv11/Mod/Categories') return json([{ _idRow: 48023, _sName: 'Movies', _nItemCount: 3 }, { _idRow: 9, _sName: 'Empty', _nItemCount: 0 }]);
     if (url.pathname === '/apiv11/Mod/Multi') {
       const ids = url.searchParams.get('_csvRowIds').split(',').map(Number);
-      return json(ids.map((id) => ({ _idRow: id, _aFiles: [{ _sFile: id === 4 ? 'pack.7z' : 'pack.zip' }] })));
+      return json(ids.map((id) => ({ _idRow: id, _aFiles: [{ _sFile: { 4: 'pack.7z', 5: 'pack.rar' }[id] ?? 'pack.zip' }] })));
     }
     if (url.pathname === '/apiv11/Mod/Index') {
       return json({
         _aMetadata: { _nRecordCount: 41 },
-        _aRecords: [1, 2, 4].map((id) => ({
+        _aRecords: [1, 2, 4, 5].map((id) => ({
           _idRow: id,
           _sModelName: 'Mod',
           _sName: `Pack ${id}`,
@@ -101,6 +136,7 @@ export async function standIn(pack = PACK) {
         _nDownloadCount: 7,
       });
     }
+    if (url.pathname === '/dl/5') return res.writeHead(200, { 'content-length': RAR.length }).end(RAR);
     if (url.pathname === '/dl/1') return res.writeHead(200, { 'content-length': pack.length }).end(pack);
     if (url.pathname.startsWith('/img/')) return res.writeHead(200, { 'content-type': 'image/jpeg' }).end('picture');
     res.writeHead(404).end();

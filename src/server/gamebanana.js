@@ -57,7 +57,7 @@ export class GameBanana {
   async cleanLeftovers() {
     const names = await fs.readdir(this.library).catch(() => []);
     for (const name of names) {
-      if (/^\.(download-\d+\.zip|import-\w+)$/.test(name)) await fs.rm(path.join(this.library, name), { recursive: true, force: true }).catch(() => {});
+      if (/^\.(download-\d+\.(zip|rar)|import-\w+)$/.test(name)) await fs.rm(path.join(this.library, name), { recursive: true, force: true }).catch(() => {});
     }
   }
 
@@ -109,8 +109,8 @@ export class GameBanana {
   }
 
   /**
-   * What kind of file each pack comes in: 'zip', or another archive ReDub can't open, like 'rar'.
-   * One request covers a whole page. If it fails, the packs are assumed to be .zip files.
+   * What kind of file each pack comes in: 'zip', 'rar', or another archive ReDub can't open, like '7z'.
+   * One request covers a whole page. If it fails, the packs are assumed to be ones ReDub can open.
    */
   async fileKinds(ids) {
     const kinds = new Map();
@@ -119,7 +119,7 @@ export class GameBanana {
       const rows = await this.remembered(`${this.api}/Mod/Multi?_csvRowIds=${ids.join(',')}&_csvProperties=_idRow,_aFiles`);
       for (const row of Array.isArray(rows) ? rows : []) kinds.set(row._idRow, archiveOf(row._aFiles));
     } catch {
-      // The download explains itself if it turns out not to be a .zip.
+      // The download explains itself if it turns out to be something else.
     }
     return kinds;
   }
@@ -155,7 +155,7 @@ export class GameBanana {
       this.remembered(`${this.api}/Mod/${Number(id)}/ProfilePage`),
       this.remembered(`${this.api}/Mod/${Number(id)}/DownloadPage`),
     ]);
-    const zip = pickZip(files._aFiles);
+    const zip = pickArchive(files._aFiles);
     const credits = (profile._aCredits ?? []).flatMap((group) => (group._aAuthors ?? []).map((a) => a._sName)).filter(Boolean);
     return {
       ...this.summary({ ...profile, _sModelName: 'Mod' }, await this.installed()),
@@ -279,7 +279,7 @@ export class GameBanana {
 
   async fetchPack(job) {
     const files = await this.get(`${this.api}/Mod/${job.id}/DownloadPage`);
-    const zip = pickZip(files._aFiles);
+    const zip = pickArchive(files._aFiles);
     if (!zip) throw new HttpError(404, cantOpen(archiveOf(files._aFiles)));
     const url = new URL(String(zip._sDownloadUrl));
     if (url.origin !== new URL(this.api).origin) throw new HttpError(502, 'That download isn’t on GameBanana.');
@@ -287,7 +287,7 @@ export class GameBanana {
     if (job.size > MAX_DOWNLOAD) throw new HttpError(413, 'That pack is too large.');
 
     await fs.mkdir(this.library, { recursive: true });
-    const file = path.join(this.library, `.download-${job.id}.zip`);
+    const file = path.join(this.library, `.download-${job.id}${/\.rar$/i.test(zip._sFile) ? '.rar' : '.zip'}`);
     try {
       let response;
       try {
@@ -325,18 +325,19 @@ export class GameBanana {
   }
 }
 
-/** 'zip' if a pack can be downloaded here, otherwise the kind of file it comes in. */
+/** The kind of file a pack comes in. ReDub can add 'zip' and 'rar'. */
 function archiveOf(files = []) {
-  if (pickZip(files)) return 'zip';
+  const picked = pickArchive(files);
+  if (picked) return /\.rar$/i.test(picked._sFile) ? 'rar' : 'zip';
   const kinds = files.map((f) => /\.(\w+)$/.exec(f._sFile ?? '')?.[1]?.toLowerCase()).filter(Boolean);
   return kinds[0] ?? 'none';
 }
 
 const cantOpen = (kind) =>
-  kind === 'none' ? 'This one has nothing to download.' : `This pack is a .${kind} file. ReDub can only add .zip packs for now.`;
+  kind === 'none' ? 'This one has nothing to download.' : `This pack is a .${kind} file. ReDub can only add .zip and .rar packs.`;
 
-/** Packs come as one .zip. If there are several, the biggest is the pack and the rest are extras. */
-function pickZip(files = []) {
-  const zips = files.filter((f) => /\.zip$/i.test(f._sFile ?? '') && f._sDownloadUrl);
+/** Packs come as one .zip or .rar. If there are several, the biggest is the pack and the rest are extras. */
+function pickArchive(files = []) {
+  const zips = files.filter((f) => /\.(zip|rar)$/i.test(f._sFile ?? '') && f._sDownloadUrl);
   return zips.sort((a, b) => (b._nFilesize ?? 0) - (a._nFilesize ?? 0))[0] ?? null;
 }

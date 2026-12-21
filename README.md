@@ -17,7 +17,7 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 ## Playing
 
 1. Get a pack: choose **Find packs** to download one from
-   [GameBanana](https://gamebanana.com/games/20674), or drop a pack's folder or `.zip` on the window.
+   [GameBanana](https://gamebanana.com/games/20674), or drop a pack's folder, `.zip` or `.rar` on the window.
 2. Choose which characters you're voicing. The others keep their original voices.
 3. In the booth, listen to the original line, then record yours. Start speaking when the
    marker reaches the waveform. Retake it as often as you like.
@@ -38,7 +38,8 @@ Use headphones if your microphone picks up your speakers.
 **Find packs** lists the dub packs that people share for The Choicer Voicer on GameBanana.
 Search them, sort them, and open one to see who made it, its licence, and a link to its page.
 Download adds it to your library. ReDub checks each download against GameBanana's checksum
-before adding it. Packs GameBanana marks for mature content have blurred pictures.
+before adding it. Packs GameBanana marks for mature content have blurred pictures. Packs that
+come as `.7z` files can't be added yet, so their download button is greyed out.
 
 ReDub only contacts GameBanana while you're on that screen or downloading. Friends in a lobby
 can't use it.
@@ -114,4 +115,5 @@ Add `-- --link` to `test:party` to play through a real Cloudflare link.
 ## License
 
 MIT. The bundled FFmpeg program is GPL-licensed, and the fonts in `src/public/fonts`
-use the SIL Open Font License. `cloudflared` is downloaded separately, under the Apache 2.0 license. Dub packs belong to whoever made them and their footage.
+use the SIL Open Font License. `.rar` files are opened with node-unrar-js (MIT), which is built
+from RARLAB's UnRAR source under the UnRAR licence: it may be used to extract archives, never to make them. `cloudflared` is downloaded separately, under the Apache 2.0 license. Dub packs belong to whoever made them and their footage.

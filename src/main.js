@@ -47,7 +47,7 @@ async function start() {
     const { filePaths } = await dialog.showOpenDialog(window, {
       title: 'Add dub packs',
       properties: [folder ? 'openDirectory' : 'openFile', 'multiSelections'],
-      filters: folder ? [] : [{ name: 'Zipped dub packs', extensions: ['zip'] }],
+      filters: folder ? [] : [{ name: 'Dub packs', extensions: ['zip', 'rar'] }],
     });
     return filePaths;
   });

@@ -1,5 +1,5 @@
 // Finds a pack on a stand-in for GameBanana, downloads it in the app and starts playing it.
-// Usage: node test/browse.js <pack folder>
+// Usage: node test/browse.js <pack folder> [path to a packaged ReDub executable]
 // Screenshots go to test/output/browse.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { _electron } from 'playwright-core';
 import { makeZip, standIn } from './gamebanana-standin.js';
 
 const root = path.join(import.meta.dirname, '..');
-const [packDir] = process.argv.slice(2);
+const [packDir, packaged] = process.argv.slice(2);
 const out = path.join(import.meta.dirname, 'output', 'browse');
 await fs.rm(out, { recursive: true, force: true });
 await fs.mkdir(out, { recursive: true });
@@ -20,8 +20,8 @@ files['Downloaded/_pack_info.ini'] = '[data]\ntitle="Downloaded pack"\nicon="ico
 const site = await standIn(makeZip(files));
 
 const app = await _electron.launch({
-  executablePath: electronPath,
-  args: [root],
+  executablePath: packaged ?? electronPath,
+  args: packaged ? [] : [root],
   env: { ...process.env, REDUB_DATA: path.join(out, 'profile'), REDUB_GAMEBANANA: site.images },
 });
 try {
@@ -35,16 +35,17 @@ try {
   const says = (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent.includes(t), [selector, text]);
   const card = (i) => page.locator('#gbPacks article').nth(i);
 
-  await page.waitForSelector('.drift');
   await page.click('#start');
-  await page.click('#findButton');
+  // A packaged app starts with no packs, so it offers Find packs in the middle of the page.
+  await page.locator('#findButton:visible, .noPacks .findOnline').first().click();
   await page.waitForSelector('#browse:not([hidden])');
   await page.waitForSelector('#gbPacks article');
   await says('#gbCount', '41');
   await says('#gbPage', '1 / 2');
   await page.waitForTimeout(500);
   await shot('find');
-  assert.equal(await page.locator('#gbPacks article').count(), 3);
+  assert.equal(await page.locator('#gbPacks article').count(), 4);
+  assert.equal(await card(3).getAttribute('data-state'), '', 'a .rar pack can be downloaded');
   assert.equal(await card(2).getAttribute('data-state'), 'locked', 'a .7z pack can’t be downloaded');
   assert.equal(await card(2).locator('.get').getAttribute('title'), 'Can’t add .7z packs yet');
   assert.ok(await card(1).evaluate((n) => n.classList.contains('mature')), 'mature packs are blurred');
@@ -55,6 +56,11 @@ try {
   await says('#toast', 'damaged');
   await page.waitForFunction(() => document.querySelectorAll('#gbPacks article')[1].dataset.state === 'failed');
   await says('#gbPacks article:nth-child(2) small', 'Couldn’t download');
+
+  // A .rar pack downloads straight from its card.
+  await card(3).locator('.get').click();
+  await page.waitForFunction(() => document.querySelectorAll('#gbPacks article')[3].dataset.state === 'have', null, { timeout: 60000 });
+  await says('#toast', 'Added Diner');
 
   // The details, then the download.
   await card(0).locator('.open').click();
