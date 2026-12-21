@@ -1,5 +1,5 @@
 // Renders the 3D icon scene to PNGs with a transparent background, using Microsoft Edge.
-// Usage: npm run icon   (writes build/icon.png and src/public/art/icon.png)
+// Usage: npm run icon   (writes build/icon.glb, build/icon.png and src/public/art/icon.png)
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -46,5 +46,8 @@ for (const [file, size] of outputs) {
   await fs.writeFile(file, Buffer.from(data.split(',')[1], 'base64'));
   console.log('Wrote', path.relative(root, file));
 }
+const model = await page.evaluate(() => window.exportModel());
+await fs.writeFile(path.join(root, 'build', 'icon.glb'), Buffer.from(model, 'base64'));
+console.log('Wrote build/icon.glb');
 await browser.close();
 server.close();

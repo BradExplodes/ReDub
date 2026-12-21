@@ -1,114 +1,132 @@
 <!doctype html>
-<!-- The app icon as a real 3D scene: five glass capsules, the waveform from the logo. -->
 <html>
 <head>
-<style>html, body { margin: 0; background: transparent; } canvas { display: block; }</style>
+<style>body { margin: 0; } canvas { display: block; }</style>
 <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
 </head>
 <body>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 
 const size = Number(new URLSearchParams(location.search).get('size') ?? 1024);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
 renderer.setSize(size, size);
-renderer.setClearColor(0x000000, 0);
-renderer.toneMapping = THREE.NoToneMapping; // tone mapping pushes bright blue towards violet
-renderer.toneMappingExposure = 1;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.append(renderer.domElement);
 
 const scene = new THREE.Scene();
-const pmrem = new THREE.PMREMGenerator(renderer);
-// A small studio for the glass to reflect: a tall softbox on the left makes the long white streak,
-// one overhead lights the tops, and a cyan card on the right lifts the far edges. The rest is deep blue.
-const studio = new THREE.Scene();
-studio.background = new THREE.Color(0x0a3c8c);
-const panel = (w, h, colour, strength, position, look = [0, 0, 0]) => {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(strength), side: THREE.DoubleSide }));
-  mesh.position.set(...position);
-  mesh.lookAt(...look);
-  studio.add(mesh);
-};
-panel(4.5, 14, 0xffffff, 5, [-5.5, 2, 6]);
-panel(12, 3, 0xffffff, 3, [0, 8, 2]);
-panel(4, 10, 0x6fdcff, 2.2, [7, 0, 1]);
-panel(30, 6, 0x1a8cff, 0.9, [0, -9, 0]);
-panel(30, 30, 0x0c3d99, 0.6, [0, 0, -12]);
-scene.environment = pmrem.fromScene(studio, 0.02).texture;
+const camera = new THREE.OrthographicCamera(-85, 85, 85, -85, 1, 500);
+camera.position.z = 200;
 
-const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-camera.position.set(0, 0, 13);
+// Keep the blue absorption and the pool of cyan light at the foot of each
+// bar in its vertex colours, so the tint travels with the exported mesh.
+const tint = [
+  [0, 0x00dbff], [0.06, 0x00faff], [0.15, 0x00d5ff],
+  [0.47, 0x00adff], [0.51, 0x0093f7], [0.79, 0x00acff],
+  [0.93, 0x38dbff], [1, 0xcaffff],
+].map(([t, hex]) => [t, new THREE.Color(hex)]);
 
-// Light from the upper left, like the logo, and a cool rim from behind.
-const key = new THREE.DirectionalLight(0xffffff, 2.4);
-key.position.set(-4, 6, 8);
-scene.add(key);
-const rim = new THREE.DirectionalLight(0x9fe4ff, 2);
-rim.position.set(5, -2, -6);
-scene.add(rim);
-
-// Clear blue glass, deeper where it's thicker.
-const glass = new THREE.MeshPhysicalMaterial({
-  color: 0xa8e4ff,
-  metalness: 0,
-  roughness: 0.03,
-  transmission: 0.92,
-  thickness: 1.2,
-  ior: 1.5,
-  attenuationColor: new THREE.Color(0x3cb6ff),
-  attenuationDistance: 2.6,
-  clearcoat: 1,
-  clearcoatRoughness: 0.03,
-  specularIntensity: 1,
-  envMapIntensity: 1.3,
-});
-// A glowing core inside each bar, seen through the glass.
-// It's brightest at the top and deepens towards the bottom, like the logo's bars.
-const core = new THREE.MeshBasicMaterial({ vertexColors: true });
-const top = new THREE.Color(0x9cf0ff);
-const bottom = new THREE.Color(0x0f74ee);
-function glow(geometry) {
-  geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox;
-  const at = geometry.attributes.position;
-  const colours = new Float32Array(at.count * 3);
+function capsule(radius, height) {
+  const geometry = new THREE.CapsuleGeometry(radius, height - 2 * radius, 28, 96, 40);
+  geometry.deleteAttribute('uv');
+  const { position, normal } = geometry.attributes;
+  const colours = new THREE.BufferAttribute(new Float32Array(3 * position.count), 3);
   const c = new THREE.Color();
-  for (let i = 0; i < at.count; i++) {
-    const t = (at.getY(i) - min.y) / (max.y - min.y);
-    c.lerpColors(bottom, top, t ** 1.4).toArray(colours, i * 3);
+  const n = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    // Flatten the two faces while retaining a continuous polished bevel.
+    const z = position.getZ(i) / radius;
+    position.setZ(i, radius * 0.66 * z * (1.43 - 0.43 * z * z));
+    n.fromBufferAttribute(normal, i);
+    n.z /= 0.66 * (1.43 - 1.29 * z * z);
+    n.normalize().toArray(normal.array, 3 * i);
+
+    const t = THREE.MathUtils.clamp(position.getY(i) / height + 0.5, 0, 1);
+    const j = tint.findIndex(([stop], index) => index && stop >= t);
+    const [a, low] = tint[j - 1], [b, high] = tint[j];
+    c.lerpColors(low, high, (t - a) / (b - a));
+    c.toArray(colours.array, 3 * i);
   }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  geometry.setAttribute('color', colours);
   return geometry;
 }
 
-const radius = 0.5;
-const pitch = 1.38;
-const lengths = [1.05, 2.6, 4.3, 2.6, 1.05]; // straight part of each capsule; the logo's tallest is in the middle
-const wave = new THREE.Group();
-lengths.forEach((length, i) => {
-  const x = (i - 2) * pitch;
-  const bar = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 24, 64), glass);
-  bar.position.x = x;
-  wave.add(bar);
-  const inner = new THREE.Mesh(glow(new THREE.CapsuleGeometry(radius * 0.66, length, 16, 48)), core);
-  inner.position.set(x, 0, -0.05);
-  wave.add(inner);
+// A virtual studio for the transparent PNG. Evaluate the softboxes in
+// reflection space so the highlights wrap around the curved tips.
+const studio = new THREE.ShaderMaterial({
+  vertexColors: true,
+  vertexShader: `
+    varying vec3 N, tint, pos;
+    void main() {
+      pos = (modelMatrix * vec4(position, 1.)).xyz;
+      N = normalMatrix * normal;
+      tint = color;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }`,
+  fragmentShader: `
+    varying vec3 N, tint, pos;
+    float panel(vec2 p, vec2 width) {
+      vec2 q = p / width;
+      return exp(-dot(q,q));
+    }
+    void main() {
+      vec3 n = normalize(N);
+      vec3 r = reflect(vec3(0., 0., -1.), n);
+      float edge = 1. - n.z;
+      vec3 c = tint * (1. - vec3(.95,.73,.18) * smoothstep(.08,.52,edge));
+      c += vec3(.0,.44,.4) * panel(vec2(edge-.64,0.),vec2(.13,1.));
+      // The side windows reflect more strongly toward the base.
+      float floorLight = smoothstep(15.,62.,-pos.y - n.y * 40.);
+      c += vec3(.0,.51,.29) * panel(vec2(n.x-.39,n.y),vec2(.10,.56)) * (.55 + floorLight);
+      c += vec3(.03,.18,.3) * panel(vec2(n.x+.55,n.y),vec2(.07,.58));
+      c *= 1. - vec3(.1,.58,.17) * panel(n.xy-vec2(.67,.08),vec2(.12,.29));
+      c += vec3(0.,.55,.27) * floorLight * smoothstep(.1,.5,edge);
+      c += vec3(.06,.33,.33) * panel(vec2(n.x-.73, pos.y + 22. - 4.*n.x),vec2(.12,6.));
+      c += vec3(1.,1.1,1.2) * 1.8 * panel(r.xy-vec2(-.31,.79),vec2(.49,.25)) * smoothstep(-.1,.25,r.z);
+      c += vec3(.42,.74,.8) * panel(r.xy-vec2(.23,-.83),vec2(.47,.15)) * smoothstep(-.15,.25,r.z);
+      c += vec3(.56,.84,1.) * panel(n.xy-vec2(.68,.34),vec2(.065,.18));
+      c += vec3(.35,.65,.8) * pow(edge, 6.);
+      gl_FragColor = vec4(c,1.);
+      #include <colorspace_fragment>
+    }`,
 });
-// A slight tilt, turned a little towards the light so the depth shows.
-wave.rotation.set(0.12, -0.38, -0.13);
-scene.add(wave);
 
-// Fit the waveform to the frame.
-const box = new THREE.Box3().setFromObject(wave);
-const centre = box.getCenter(new THREE.Vector3());
-wave.position.sub(centre);
-const sphere = box.getBoundingSphere(new THREE.Sphere());
-camera.position.z = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.93;
-camera.lookAt(0, 0, 0);
-
+// Dimensions in reference-image pixels. Keep the pitch horizontal and
+// give each bar its own lean around its centre.
+const shapes = [capsule(13,44), capsule(13.6,81), capsule(15.3,133)];
+[-66.5, -34.5, 0, 34.5, 66.5].forEach((x,i) => {
+  const bar = new THREE.Mesh(shapes[2 - Math.abs(i-2)], studio);
+  bar.name = 'ReDub ' + (i+1);
+  bar.position.set(x, -Math.abs(i-2)*2, 0);
+  bar.rotation.set(.045, -.23, -.115, 'ZXY');
+  scene.add(bar);
+});
+// Match the viewer's glass highlights while keeping the GLB in its original pose.
+scene.rotation.set(-.07, -.325, 0);
 renderer.render(scene, camera);
+scene.rotation.set(0, 0, 0);
+
+window.exportModel = async () => {
+  const glass = new THREE.MeshPhysicalMaterial({
+    name: 'Cyan glass', vertexColors: true, roughness: .15,
+    clearcoat: 1, clearcoatRoughness: .075, transmission: .32,
+    ior: 1.49, thickness: .16, attenuationColor: 0x52cfff, attenuationDistance: .35,
+  });
+  const model = scene.clone();
+  // Convert reference pixels to centimetres, keeping shared geometry.
+  const meshes = shapes.map(shape => shape.clone().scale(.01, .01, .01));
+  model.children.forEach(bar => {
+    bar.geometry = meshes[shapes.indexOf(bar.geometry)];
+    bar.position.multiplyScalar(.01);
+    bar.material = glass;
+  });
+  const data = await new GLTFExporter().parseAsync(model, { binary: true });
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.readAsDataURL(new Blob([data]));
+  });
+};
 window.done = true;
 </script>
 </body>
