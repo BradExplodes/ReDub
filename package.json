@@ -14,6 +14,7 @@
     "test:lobby": "node test/full-lobby.js \"example_dub_packs/COTD Intro\"",
     "test:browse": "node test/browse.js \"example_dub_packs/MoistCritical - Misinput\"",
     "test:share": "node test/share.js \"example_dub_packs/MoistCritical - Misinput\"",
+    "icon": "node build/icon/render.js",
     "dist": "electron-builder"
   },
   "build": {
@@ -46,6 +47,7 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "three": "^0.187.0"
   }
 }
