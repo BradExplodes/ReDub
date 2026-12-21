@@ -41,22 +41,39 @@ export function saveSettings(changes) {
 export const mic = new Mic();
 const needs = new Set();
 
+function micError(message) {
+  $('#micError').textContent = message;
+  $('#micError').hidden = !message;
+  if (message && !$('#settings').open) toast(message);
+}
+
 /** `reason` is who needs it: 'booth', 'party' or 'settings'. Resolves false if it isn't available. */
 export async function holdMic(reason) {
   needs.add(reason);
+  const { deviceId, noise } = settings;
+  let problem;
   try {
-    await mic.open({ deviceId: settings.deviceId, noiseSuppression: settings.noise });
-    if (!needs.size) mic.close();
-    return true;
+    await mic.open({ deviceId, noiseSuppression: noise });
   } catch (error) {
-    console.warn(error);
-    toast(
-      error.name === 'NotFoundError'
-        ? 'No microphone found. Plug one in and try again.'
-        : 'ReDub can’t use your microphone. Check that it’s allowed to, and that no other app has locked it.',
-    );
-    return false;
+    problem = error;
   }
+  if (!needs.size) mic.close();
+  if (!needs.has(reason)) return false;
+  // The player may have switched inputs while permission was pending.
+  if (deviceId !== settings.deviceId || noise !== settings.noise) return holdMic(reason);
+  if (!problem) {
+    micError('');
+    return true;
+  }
+  console.warn(problem);
+  if (deviceId && ['NotFoundError', 'OverconstrainedError'].includes(problem.name)) {
+    micError('The selected microphone is unavailable. Reconnect it or choose another input in Settings.');
+  } else if (problem.name === 'NotFoundError') {
+    micError('No microphone found. Plug one in and try again.');
+  } else {
+    micError('ReDub can’t use your microphone. Check its permissions and close any app that has locked it.');
+  }
+  return false;
 }
 export function dropMic(reason) {
   needs.delete(reason);
@@ -118,36 +135,53 @@ async function listMics() {
     el('option', { value: '', textContent: 'Default microphone' }),
     ...devices.map((d) => el('option', { value: d.deviceId, textContent: d.label || 'Microphone' })),
   );
-  $('#device').value = devices.some((d) => d.deviceId === settings.deviceId) ? settings.deviceId : '';
+  // Keep a disconnected selection visible. Showing Default here would make
+  // it impossible to explicitly switch back to the default device.
+  if (settings.deviceId && !devices.some((d) => d.deviceId === settings.deviceId)) {
+    $('#device').append(el('option', { value: settings.deviceId, textContent: 'Saved microphone (unavailable)', disabled: true }));
+  }
+  $('#device').value = settings.deviceId;
 }
+navigator.mediaDevices?.addEventListener('devicechange', () => {
+  if ($('#settings').open) listMics();
+});
 
 let testing = false;
+let meterFrame;
 export const micTesting = () => testing;
 async function testMic(on) {
   testing = on;
   changed('testing'); // music would show up on the meter
   $('#testMic').textContent = on ? 'Stop' : 'Test';
   if (!on) {
+    cancelAnimationFrame(meterFrame);
     $('#meter').style.width = '0%';
     dropMic('settings');
     return;
   }
-  if (!(await holdMic('settings'))) {
+  const opened = await holdMic('settings');
+  if (!testing) return;
+  if (!opened) {
     testMic(false);
     return;
   }
   listMics(); // names are hidden until the microphone has been allowed
+  cancelAnimationFrame(meterFrame);
   (function tick() {
     if (!testing) return;
     $('#meter').style.width = `${Math.min(1, Math.sqrt(mic.level) * 1.2) * 100}%`;
-    requestAnimationFrame(tick);
+    meterFrame = requestAnimationFrame(tick);
   })();
 }
 $('#testMic').onclick = () => testMic(!testing);
 $('#noise').checked = settings.noise;
-$('#device').onchange = $('#noise').onchange = () => {
-  saveSettings({ deviceId: $('#device').value, noise: $('#noise').checked });
-  if (needs.size) holdMic([...needs][0]);
+$('#device').onchange = $('#noise').onchange = async (event) => {
+  saveSettings(event.target.id === 'device' ? { deviceId: $('#device').value } : { noise: $('#noise').checked });
+  micError('');
+  if (needs.size) {
+    const opened = await holdMic(testing ? 'settings' : needs.values().next().value);
+    if (!opened && testing) testMic(false);
+  }
 };
 
 for (const button of $$('.settings')) {

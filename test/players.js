@@ -1,4 +1,4 @@
-// Simulated players for the multiplayer tests: real browser windows, each with its own microphone tone.
+// Simulated players in headless browsers, each with its own microphone tone.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import ffmpeg from 'ffmpeg-static';
@@ -11,6 +11,7 @@ export function makePlayers(out, timeout) {
     const wav = path.join(out, `${name}.wav`);
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', `sine=${tone}:d=30`, '-ar', '48000', wav]);
     const browser = await chromium.launch({
+      headless: true,
       channel: 'msedge',
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
     });

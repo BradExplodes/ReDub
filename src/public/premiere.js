@@ -7,7 +7,7 @@
 import { audioContext, playMix, playSound } from './audio.js';
 import { follow } from './booth.js';
 import { saveSettings, settings, toggleFullscreen } from './settings.js';
-import { $, clamp, clock, defineScreen, icon, screenNow, show, toast } from './util.js';
+import { $, clamp, clock, defineScreen, el, icon, screenNow, show, toast } from './util.js';
 
 const film = $('#film');
 const premiere = $('#premiere');
@@ -29,6 +29,7 @@ export function openMaking({ title, backLabel, back, still, guest = false }) {
   $('#filmTitle').textContent = 'Making your video';
   $('#starring').textContent = '';
   $('#waveMatch').hidden = $('#headerMatch').hidden = true;
+  $('#leaderboard').hidden = true;
   $('#premiere .packTitle').textContent = title;
   $('#premiere .back span').textContent = backLabel;
   $('#filmDone').hidden = true;
@@ -40,6 +41,25 @@ export function makingProgress(done, note) {
   $('.working .bar i').style.width = `${done * 100}%`;
   $('.working .bar').setAttribute('aria-valuenow', Math.round(done * 100));
   if (note !== undefined) $('#workNote').textContent = note;
+}
+
+function showStandings(rows, playerId) {
+  const board = $('#leaderboard');
+  board.hidden = !rows?.length;
+  if (board.hidden) return;
+  const list = board.querySelector('ol');
+  list.replaceChildren(...rows.map(({ id, name, rank, match }) => {
+    const row = el('li', {},
+      el('span', { textContent: rank === null ? '–' : `#${rank}` }),
+      el('strong', { textContent: name, title: name }),
+      id === playerId && el('small', { textContent: 'You' }),
+      el('b', { textContent: match === null ? 'No score' : `${match}%` }),
+    );
+    row.classList.toggle('winner', rank === 1);
+    row.classList.toggle('mine', id === playerId);
+    return row;
+  }));
+  list.scrollTop = 0;
 }
 
 /** Resolves once the video can be played, and shows the title card with Play. */
@@ -55,12 +75,16 @@ export async function openPremiere(newSession) {
   }
   $('#filmTitle').textContent = session.title;
   $('#starring').textContent = session.starring;
+  showStandings(session.leaderboard, session.playerId);
   if (session.match != null) {
+    const team = Boolean(session.leaderboard);
     $('#waveMatch strong').textContent = `${session.match}%`;
-    $('#headerMatch').textContent = `${session.match}% match`;
+    $('#waveMatch span').textContent = team ? 'Team waveform match' : session.sound ? 'Your waveform match' : 'Waveform match';
+    $('#headerMatch').textContent = team ? `${session.match}% team match` : `${session.match}% match`;
     $('#waveMatch').hidden = $('#headerMatch').hidden = false;
-    $('#waveMatch').title = $('#headerMatch').title =
-      'How closely the timing and volume changes of your final takes match the original lines.';
+    $('#waveMatch').title = $('#headerMatch').title = team
+      ? 'Average of all players’ waveform matches. Each player with a score counts equally.'
+      : 'How closely the timing and volume changes of your final takes match the original lines.';
   }
   $('#filmDone').hidden = Boolean(session.guest);
   premiere.classList.toggle('together', Boolean(session.sound));

@@ -248,8 +248,12 @@
     <p id="starring"></p>
     <div id="waveMatch" hidden>
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 2v20m4.5-16v12m4.5-8v4"/></svg>
-      <strong></strong> Waveform match
+      <strong></strong> <span>Waveform match</span>
     </div>
+    <section id="leaderboard" aria-labelledby="rankTitle" hidden>
+      <h3 id="rankTitle">Leaderboard</h3>
+      <ol></ol>
+    </section>
     <div class="working"><div class="bar" role="progressbar" aria-label="Making your video" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="workNote" role="status"></p></div>
     <button id="playFilm" class="primary"><svg><use href="#i-play"/></svg>Play</button>
     <p class="waitHost"><i aria-hidden="true"></i><span></span></p>
@@ -287,6 +291,7 @@
       <section>
         <h3>Microphone</h3>
         <label class="row">Input<select id="device"><option value="">Default microphone</option></select></label>
+        <p id="micError" role="alert" hidden></p>
         <div class="row"><span>Level</span><span class="meter"><i id="meter"></i></span><button type="button" id="testMic">Test</button></div>
         <label class="row switch">Reduce background noise<input type="checkbox" id="noise"></label>
         <h3>Recording</h3>

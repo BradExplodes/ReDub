@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { waveformMatch } from '../src/public/similarity.js';
+import { teamMatch, waveformMatch } from '../src/public/similarity.js';
+
+test('team match averages individual scores, counting zero and ignoring unscored players', () => {
+  assert.equal(teamMatch([{ match: 77 }, { match: 65 }, { match: 63 }]), 68);
+  assert.equal(teamMatch([{ match: 91 }, { match: 0 }, { match: null }]), 46);
+  assert.equal(teamMatch([{ match: null }]), null);
+  assert.equal(teamMatch([]), null);
+});
 
 const sound = Array(20).fill(1);
 const pause = Array(20).fill(0);

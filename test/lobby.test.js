@@ -35,6 +35,23 @@ function play(lobby, player) {
   lobby.act(player, { type: 'turnDone' });
 }
 
+test('the final leaderboard shares tie ranks and keeps zero separate from missing scores', () => {
+  const { lobby, players } = started(['Alex', 'Sam', 'Jess', 'Kim'], [['A', 0]]);
+  const [alex, sam, jess] = players;
+  assert.equal(lobby.state().leaderboard, null);
+  play(lobby, alex);
+  assert.equal(lobby.state().leaderboard, null);
+  lobby.finished({ [alex.id]: 0, [sam.id]: 92, [jess.id]: 92, stranger: 100 });
+  const rows = lobby.state().leaderboard;
+  assert.deepEqual(rows.map(({ name, match, rank }) => [name, match, rank]), [
+    ['Sam', 92, 1], ['Jess', 92, 1], ['Alex', 0, 3], ['Kim', null, null],
+  ]);
+  lobby.disconnect(jess);
+  assert.deepEqual(lobby.state().leaderboard, rows);
+  lobby.again();
+  assert.equal(lobby.state().leaderboard, null);
+});
+
 test('shared lines are dealt evenly and completely', () => {
   for (let run = 0; run < 50; run++) {
     const cast = new Map();

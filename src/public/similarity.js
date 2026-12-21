@@ -35,6 +35,13 @@ function overlap(original, take) {
   return (2 * shared) / total;
 }
 
+/** Average the displayed scores equally, even when players had different numbers of lines. */
+export function teamMatch(leaderboard) {
+  const scored = leaderboard.filter((player) => player.match != null);
+  if (!scored.length) return null;
+  return Math.round(scored.reduce((sum, player) => sum + player.match, 0) / scored.length);
+}
+
 /** One vote per recorded line, using only this player's final take for it. */
 export function waveformMatch(lines, takes) {
   let sum = 0;

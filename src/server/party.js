@@ -392,6 +392,7 @@ export class Party {
   /** The host's page mixes the sound. This joins it to the video and gives everyone a copy. */
   async #makeFilm(req) {
     const { lobby } = this;
+    const scores = JSON.parse(req.headers['x-redub-scores'] ?? '{}');
     const wav = path.join(this.dir, 'final.wav');
     const sound = path.join(this.dir, `final-${Date.now()}.m4a`);
     await receiveFile(req, wav, MAX_FINAL);
@@ -400,7 +401,7 @@ export class Party {
     await fs.rm(wav, { force: true });
     if (this.lobby !== lobby || lobby.phase !== 'making') return { ok: false };
     this.sound = sound;
-    lobby.finished();
+    lobby.finished(scores);
     return { ok: true };
   }
 

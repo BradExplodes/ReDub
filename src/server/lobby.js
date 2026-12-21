@@ -28,6 +28,7 @@ export class Lobby {
   queuesDone = new Set(); // same-time mode: players happy with all their takes
   takes = new Map(); // `${line id} ${player id}` -> whatever party.js stored
   making = 0;
+  leaderboard = null;
   film = { playing: false, started: false, at: 0, since: 0 };
 
   /** `changed` runs after anything in state() changes. */
@@ -280,7 +281,18 @@ export class Lobby {
 
   // ---- The premiere ----
 
-  finished() {
+  finished(scores = {}) {
+    const rows = this.players.map(({ id, name }) => {
+      const score = scores?.[id];
+      const match = Number.isInteger(score) && score >= 0 && score <= 100 ? score : null;
+      return { id, name, match, rank: null };
+    });
+    rows.sort((a, b) => (b.match ?? -1) - (a.match ?? -1));
+    for (const [i, row] of rows.entries()) {
+      if (row.match === null) continue;
+      row.rank = rows[i - 1]?.match === row.match ? rows[i - 1].rank : i + 1;
+    }
+    this.leaderboard = rows;
     this.phase = 'ready';
     this.film = { playing: false, started: false, at: 0, since: Date.now() };
     for (const p of this.players) p.seated = false;
@@ -300,6 +312,7 @@ export class Lobby {
   /** Back to casting, with the same pack and players. */
   again() {
     this.phase = 'lobby';
+    this.leaderboard = null;
     this.takes.clear();
     this.turns = [];
     this.queues.clear();
@@ -337,6 +350,7 @@ export class Lobby {
       },
       making: this.making,
       takes: this.phase === 'making' ? [...this.takes.keys()] : null,
+      leaderboard: this.phase === 'ready' ? this.leaderboard : null,
       film: this.phase === 'ready' ? this.filmNow() : null,
     };
   }

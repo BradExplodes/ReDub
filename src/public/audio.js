@@ -34,30 +34,48 @@ export class Mic {
   async #open({ deviceId, noiseSuppression }) {
     const ctx = audioContext();
     const key = `${deviceId}|${noiseSuppression}`;
-    if (this.#key === key && this.stream?.active) return;
+    const matches = (track) => {
+      const actual = track?.getSettings().deviceId;
+      return track?.readyState === 'live' && (!deviceId || !actual || actual === deviceId);
+    };
+    if (this.#key === key && matches(this.stream?.getAudioTracks()[0])) return;
     this.close();
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        deviceId: deviceId ? { ideal: deviceId } : undefined,
+        deviceId: deviceId ? { exact: deviceId } : undefined,
         channelCount: 1,
         echoCancellation: false,
         autoGainControl: false,
         noiseSuppression,
       },
     });
-    await ctx.audioWorklet.addModule('recorder-worklet.js');
-    this.source = ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(ctx, 'recorder', { channelCount: 1, channelCountMode: 'explicit' });
-    this.node.port.onmessage = ({ data }) => this.#receive(data);
-    // The worklet outputs silence, but it only runs when connected.
-    this.source.connect(this.node).connect(ctx.destination);
-    this.#key = key;
+    this.stream = stream;
+    try {
+      if (!matches(stream.getAudioTracks()[0])) {
+        throw new DOMException('Selected input unavailable', 'NotFoundError');
+      }
+      await ctx.audioWorklet.addModule('recorder-worklet.js');
+      if (this.stream !== stream) return;
+      this.source = ctx.createMediaStreamSource(stream);
+      this.node = new AudioWorkletNode(ctx, 'recorder', { channelCount: 1, channelCountMode: 'explicit' });
+      this.node.port.onmessage = ({ data }) => this.#receive(data);
+      // The worklet outputs silence, but it only runs when connected.
+      this.source.connect(this.node).connect(ctx.destination);
+      this.#key = key;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
 
   close() {
+    if (this.node) this.node.port.onmessage = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.source?.disconnect();
     this.node?.disconnect();
+    this.stream = this.source = this.node = null;
+    this.#chunks = [];
+    this.recording = false;
     this.#key = null;
     this.level = 0;
   }

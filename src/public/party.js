@@ -1,16 +1,16 @@
 // Multiplayer, as the page sees it. The host's computer keeps the real state (see server/lobby.js)
 // and sends it to everyone on every change. This file draws it and sends back what the player does.
-import { audioContext, buildMix, loadBuffer, matchGain, renderWav, toWav } from './audio.js';
+import { LEAD, audioContext, buildMix, loadBuffer, matchGain, peaks, renderWav, toWav } from './audio.js';
 import { boothBusy, boothIndex, followCue, followCut, goTo, openBooth, refreshBooth } from './booth.js';
 import { ALL, playerLines, records, voices } from './casting.js';
 import { fillTiles } from './cast.js';
 import { openLibrary, packsArrived, setBorrowing, setFriendPacks } from './library.js';
-import { loadBacking, loadLines, makePack, portrait, prepareVideo } from './pack.js';
+import { WAVE_RATE, loadBacking, loadLines, makePack, portrait, prepareVideo } from './pack.js';
 import { followFilm, makingProgress, openMaking, openPremiere } from './premiere.js';
 import { PROTOCOL } from './protocol.js';
 import { dropMic, holdMic, saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
-import { waveformMatch } from './similarity.js';
+import { teamMatch, waveformMatch } from './similarity.js';
 import { download } from './solo.js';
 import { $, $$, confirmLeave, defineScreen, el, getJson, glide, icon, listNames, openDialog, plural, postFile, postJson, screenNow, show, toast, visitor, wait } from './util.js';
 
@@ -937,9 +937,14 @@ async function makeFilm() {
     await loadBacking(pack);
     const keys = state.takes;
     const byLine = new Map();
+    const byPlayer = new Map();
     for (const [i, key] of keys.entries()) {
       const [line, who] = key.split(' ');
       const buffer = await loadBuffer(`/party/takes/${line}/${who}`);
+      // Score exactly the final takes the host mixes, even for disconnected players.
+      // WAVs include a short lead-in before the cue where the reference wave starts.
+      if (!byPlayer.has(who)) byPlayer.set(who, new Map());
+      byPlayer.get(who).set(Number(line), { wave: peaks(buffer, WAVE_RATE).slice(LEAD * WAVE_RATE) });
       byLine.set(Number(line), [...(byLine.get(Number(line)) ?? []), { buffer, gain: matchGain(buffer, pack.lines[line].original) }]);
       makingProgress((0.6 * i) / keys.length, `Adding take ${i + 1} of ${keys.length}`);
       send({ type: 'making', progress: (0.6 * i) / keys.length });
@@ -953,7 +958,8 @@ async function makeFilm() {
     const wav = await renderWav(mix, await videoLength(videoUrl), { voice: 1, backing: 1, sync: 0 });
     step(0.85, 'Putting it on the video');
     if (pack !== target || state?.phase !== 'making') return;
-    await postFile('/party/final', wav);
+    const scores = Object.fromEntries([...byPlayer].map(([id, takes]) => [id, waveformMatch(pack.lines, takes)]));
+    await postFile('/party/final', wav, { 'x-redub-scores': JSON.stringify(scores) });
   } catch (error) {
     if (pack !== target || state?.phase !== 'making') return;
     console.error(error);
@@ -978,7 +984,10 @@ async function openShow() {
     if (pack !== target || state?.phase !== 'ready') return;
     await openPremiere({
       title: pack.title,
-      match: waveformMatch(pack.lines, takes),
+      // Older hosts only support a local score.
+      match: state.leaderboard ? teamMatch(state.leaderboard) : waveformMatch(pack.lines, takes),
+      leaderboard: state.leaderboard,
+      playerId: me.id,
       starring: `Starring ${listNames(state.players.map((p) => p.name))}`,
       videoUrl,
       sound,

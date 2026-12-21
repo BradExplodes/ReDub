@@ -1,7 +1,7 @@
 {
   "name": "redub",
   "productName": "ReDub",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Open-source party game for dubbing over video clips with community dub packs",
   "license": "MIT",
   "author": "BradExplodes",

@@ -154,7 +154,20 @@ try {
   for (const p of [alex, sam, jess]) await p.waitForSelector('#premiere[data-state=ready]', { timeout: 90000 });
   await alex.waitForSelector('#playFilm:not(:disabled)');
   await alex.waitForTimeout(500);
-  for (const p of [alex, sam, jess]) assert.ok(await p.isVisible('#waveMatch'));
+  const standings = (page) => page.locator('#leaderboard li').evaluateAll((rows) =>
+    rows.map((row) => ['span', 'strong', 'b'].map((tag) => row.querySelector(tag).textContent)),
+  );
+  const board = await standings(alex);
+  assert.equal(board.length, 3);
+  const average = Math.round(board.reduce((sum, [, , score]) => sum + parseInt(score, 10), 0) / board.length);
+  for (const p of [alex, sam, jess]) {
+    assert.ok(await p.isVisible('#waveMatch'));
+    assert.ok(await p.isVisible('#leaderboard'));
+    assert.deepEqual(await standings(p), board);
+    assert.equal((await p.textContent('#leaderboard .mine strong')).toLowerCase(), p.called);
+    assert.equal(await p.textContent('#waveMatch strong'), `${average}%`);
+    assert.equal(await p.textContent('#waveMatch span'), 'Team waveform match');
+  }
   await shots('12-ready', alex, sam);
   await alex.click('#playFilm');
   await sam.waitForFunction(() => document.querySelector('#film').currentTime > 3);
@@ -164,6 +177,7 @@ try {
   console.log(`Players were within ${Math.round(spread * 1000)} ms of each other`);
   assert.ok(spread < 0.35, `the film is in step (${spread})`);
   await shots('13-playing', alex, sam);
+  assert.ok(!(await alex.isVisible('#leaderboard')));
   await alex.keyboard.press(' ');
   await jess.waitForSelector('#premiere[data-state=paused]');
   await sam.keyboard.press(' ');
@@ -174,6 +188,20 @@ try {
     await file.saveAs(path.join(out, `${name}.mp4`));
     assert.equal(file.suggestedFilename(), 'Test pack - ReDub.mp4');
   }
+
+  await alex.evaluate(() => {
+    const seek = document.querySelector('#seek');
+    seek.value = seek.max - 1;
+    seek.dispatchEvent(new Event('input'));
+    seek.dispatchEvent(new Event('change'));
+  });
+  await alex.click('#toggleFilm');
+  for (const p of [alex, sam, jess]) {
+    await p.waitForSelector('#premiere[data-state=ended] #leaderboard');
+    assert.equal(await p.textContent('#headerMatch'), `${average}% team match`);
+    assert.deepEqual(await standings(p), board);
+  }
+  await shots('13-results', alex, sam);
 
   // ---- Again, all at the same time, with someone leaving halfway ----
   await alex.click('#filmDone');
@@ -214,6 +242,8 @@ try {
   }
   await alex.waitForSelector('#premiere[data-state=ready]', { timeout: 60000 });
   await alex.waitForSelector('#playFilm:not(:disabled)');
+  assert.deepEqual(await standings(alex), await standings(sam));
+  assert.ok((await standings(alex)).some(([, name, score]) => name === 'Jess' && score.endsWith('%')));
 
   // Closing the lobby sends everyone home.
   await alex.click('#premiere .back');
