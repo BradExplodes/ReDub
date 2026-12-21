@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('desktop', {
   importPacks: (paths) => ipcRenderer.invoke('packs:import', paths),
   pickPacks: (kind) => ipcRenderer.invoke('packs:pick', kind),
   revealPacks: () => ipcRenderer.invoke('packs:reveal'),
+  openSite: (url) => ipcRenderer.invoke('site:open', url),
   isFullscreen: () => ipcRenderer.invoke('window:is-fullscreen'),
   setFullscreen: (on) => ipcRenderer.invoke('window:set-fullscreen', on),
   onFullscreen: (tell) => ipcRenderer.on('window:fullscreen', (_, on) => tell(on)),

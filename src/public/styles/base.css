@@ -56,7 +56,7 @@ button {
   height: var(--height);
   padding: 0 1.4em;
 }
-button:where(:not(.flat, .open, .star)),
+button:where(:not(.flat, .open, .star, .get)),
 .tools select {
   color: #27506e;
   border-radius: 60px;
@@ -91,7 +91,7 @@ button.primary,
     inset 0 -2px 4px #005d9e47,
     0 3px 5px #23608847;
 }
-button:not(.star, .flat):is(:hover, :focus-visible) {
+button:not(.star, .get, .flat):is(:hover, :focus-visible) {
   outline: 3px solid #4bd8ff;
   outline-offset: 2px;
   transform: translateY(-2px);

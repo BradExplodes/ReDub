@@ -30,6 +30,19 @@ async function readConfig(file) {
 const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 const asText = (v) => (typeof v === 'string' ? v.trim() : '');
 
+/** Remembers where a downloaded pack came from, so it can be shown as already added. */
+export const SOURCE_FILE = '.redub-source.json';
+
+/** Where ReDub downloaded a pack from, or null. */
+export async function readOrigin(dir) {
+  try {
+    const origin = JSON.parse(await fs.readFile(path.join(dir, SOURCE_FILE), 'utf8'));
+    return Number.isInteger(origin?.gamebanana) ? { gamebanana: origin.gamebanana } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Reads one folder. Returns null when it isn't a dub pack at all. */
 export async function readPack(dir) {
   const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -61,7 +74,8 @@ export async function readPack(dir) {
   for (const file of files) {
     const { base, ext } = split(file);
     if (!AUDIO.includes(ext) || base.startsWith('_')) continue;
-    const metaFile = byLower.get(`${base}.txt`.toLowerCase());
+    // Packs use either extension for a line's details.
+    const metaFile = byLower.get(`${base}.txt`.toLowerCase()) ?? byLower.get(`${base}.ini`.toLowerCase());
     const meta = metaFile ? await readConfig(path.join(dir, metaFile)) : {};
     const times = asList(meta.dub_timestamps).filter((t) => typeof t === 'number' && t >= 0);
     if (!times.length) continue;
@@ -82,6 +96,7 @@ export async function readPack(dir) {
   else if (!lines.length) problem = 'None of the clips in this pack have dub timestamps.';
 
   return {
+    origin: await readOrigin(dir),
     id: createHash('sha1').update(path.resolve(dir)).digest('hex').slice(0, 16),
     dir,
     title: asText(info.title) || path.basename(dir),
@@ -154,14 +169,20 @@ async function unzip(file, dir) {
   }
 }
 
-/** Copies a folder or .zip into the library. Returns the titles that were added. */
-export async function importPack(source, library) {
+
+const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 120);
+
+/**
+ * Copies a folder or .zip into the library. Returns the titles that were added.
+ * `name` is used for a pack whose files sit at the top of the .zip, and `origin` is saved with each pack.
+ */
+export async function importPack(source, library, { name: given, origin } = {}) {
   await fs.mkdir(library, { recursive: true });
   // Staged inside the library so the final rename stays on one drive.
   const staging = await fs.mkdtemp(path.join(library, '.import-'));
   try {
     const isDir = (await fs.stat(source)).isDirectory();
-    const name = isDir ? path.basename(source) : split(path.basename(source)).base.trim();
+    const name = (given && safeName(given.replace(/\.zip$/i, ''))) || (isDir ? path.basename(source) : split(path.basename(source)).base.trim());
     const inner = path.join(staging, name);
     if (isDir) {
       const relative = path.relative(path.resolve(source), path.resolve(library));
@@ -177,6 +198,7 @@ export async function importPack(source, library) {
     const packs = await findPacks(staging);
     if (!packs.length) throw new Error('No dub pack found in there. A pack needs a dub_video.ogv file.');
     for (const pack of packs) {
+      if (origin) await fs.writeFile(path.join(pack.dir, SOURCE_FILE), JSON.stringify(origin));
       await fs.rename(pack.dir, await freeName(library, path.basename(pack.dir)));
     }
     return packs.map((p) => p.title);

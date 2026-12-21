@@ -62,20 +62,21 @@ select,
     --b5 var(--quick),
     --b6 var(--quick);
 }
-button:not(.star, .flat) {
+button:not(.star, .get, .flat) {
   outline: 3px solid #4bd8ff00;
   outline-offset: 2px;
 }
-button:not(.star, .flat):active {
+button:not(.star, .get, .flat):active {
   transform: translateY(1px);
   transition-duration: 0.07s;
 }
-button:not(.star, .flat):disabled {
+button:not(.star, .get, .flat):disabled {
   transform: none;
   outline-color: #4bd8ff00;
   cursor: default;
 }
-.star:hover {
+.star:hover,
+.get:not(:disabled):hover {
   transform: scale(1.12);
 }
 #settings select:hover {

@@ -3,7 +3,7 @@
 Dub over video clips with your own voice, alone or with up to 7 friends. Pick a community
 dub pack, record each line, then watch the result and save it as a video.
 
-ReDub ships with no packs. You add your own.
+ReDub ships with no packs. Find them in the app, or add your own.
 
 ## Run it
 
@@ -16,7 +16,8 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 
 ## Playing
 
-1. Add a pack: drop its folder or `.zip` on the window.
+1. Get a pack: choose **Find packs** to download one from
+   [GameBanana](https://gamebanana.com/games/20674), or drop a pack's folder or `.zip` on the window.
 2. Choose which characters you're voicing. The others keep their original voices.
 3. In the booth, listen to the original line, then record yours. Start speaking when the
    marker reaches the waveform. Retake it as often as you like.
@@ -31,6 +32,16 @@ Use headphones if your microphone picks up your speakers.
 | L | Hear the original line |
 | ← → | Previous or next line (Enter also goes to the next) |
 | Esc | Cancel, or go back |
+
+## Finding packs
+
+**Find packs** lists the dub packs that people share for The Choicer Voicer on GameBanana.
+Search them, sort them, and open one to see who made it, its licence, and a link to its page.
+Download adds it to your library. ReDub checks each download against GameBanana's checksum
+before adding it. Packs GameBanana marks for mature content have blurred pictures.
+
+ReDub only contacts GameBanana while you're on that screen or downloading. Friends in a lobby
+can't use it.
 
 ## Multiplayer
 
@@ -69,7 +80,7 @@ A pack is a folder:
 | `_backing_track.mp3` | Music and effects without the voices. Without it, ReDub mutes the video's sound under each dubbed line. |
 | `_pack_info.ini` | `title`, `authors`, `icon` and `readme` |
 | `01_Name.mp3` | One spoken line. `.wav` and `.ogg` also work. |
-| `01_Name.txt` | Details for that line |
+| `01_Name.txt` | Details for that line. `.ini` also works. |
 | `01_Name.png` | Picture for that line. Optional. |
 
 Each line's `.txt` looks like this. Timestamps are in seconds, and a line can have several:
@@ -84,17 +95,20 @@ Each line's `.txt` looks like this. Timestamps are in seconds, and a line can ha
 
 - `src/main.js`: desktop window
 - `src/server/`: reads packs, converts video, runs lobbies, exports. Plain Node, with no Electron in it.
-  `lobby.js` has the rules for casting and turns, and `party.js` connects the players.
+  `lobby.js` has the rules for casting and turns, `party.js` connects the players, and
+  `gamebanana.js` finds and downloads packs.
 - `src/public/`: the game, in plain JavaScript.
 
 | Test | |
 | --- | --- |
-| `npm test` | The rules for lobbies and reading packs |
+| `npm test` | The rules for lobbies, reading packs and finding them online |
 | `npm run test:e2e` | Dubs a pack alone, with a fake microphone |
 | `npm run test:party` | A three-player game |
 | `npm run test:lobby` | An 8-player game with people joining late and dropping out |
+| `npm run test:browse` | Finds and downloads a pack, from a stand-in for GameBanana |
 
-All but the first need a pack in `example_dub_packs`, and the last two use Microsoft Edge.
+All but the first need a pack in `example_dub_packs`, and the multiplayer ones use Microsoft Edge.
+No test goes online, except `test:party -- --link`.
 Add `-- --link` to `test:party` to play through a real Cloudflare link.
 
 ## License

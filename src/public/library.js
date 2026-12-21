@@ -1,7 +1,8 @@
 // The wall of packs: search, sort, favourites, pages and adding more.
+import { openBrowse } from './browse.js';
 import { saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
-import { $, $$, defineScreen, desktop, el, getJson, glide, moveFocus, plural, screenNow, show, toast } from './util.js';
+import { $, $$, defineScreen, desktop, el, getJson, glide, icon, moveFocus, plural, screenNow, show, toast } from './util.js';
 
 const PER_PAGE = 30;
 let packs = [];
@@ -41,6 +42,23 @@ export async function refreshPacks() {
   }
   render();
   return packs;
+}
+
+/** After packs arrive from somewhere else, such as GameBanana: shows them as new. */
+export async function packsArrived() {
+  const known = new Set(packs.map((p) => p.id));
+  await refreshPacks();
+  for (const p of packs) if (!known.has(p.id)) fresh.add(p.id);
+  render();
+  return packs;
+}
+
+export const choosePack = (p) => purpose.choose(p);
+
+export function returnToLibrary() {
+  show('library');
+  $('#scroll').scrollTop = top;
+  render();
 }
 
 /** Stills for the title screen, spread across different packs. */
@@ -212,17 +230,25 @@ function addPanel(box) {
     ),
   );
   box.replaceChildren(
+    el('button', { type: 'button', className: 'primary findOnline', onclick: findOnline }, icon('globe'), 'Find packs on GameBanana'),
     zone,
     el('button', { type: 'button', className: 'flat', textContent: 'Open packs folder', onclick: () => desktop.revealPacks() }),
   );
   return box;
 }
 
+function findOnline() {
+  if ($('#addPacks').open) $('#addPacks').close();
+  openBrowse();
+}
+
 if (desktop) {
   addPanel($('#addPacks .addPanel'));
   $('#addButton').onclick = () => $('#addPacks').showModal();
+  $('#findButton').onclick = findOnline;
 } else {
   $('#addButton').hidden = true;
+  $('#findButton').hidden = true;
 }
 
 const canDrop = () => desktop && screenNow() === 'library' && !$('#settings').open;

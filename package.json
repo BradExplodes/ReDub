@@ -12,6 +12,7 @@
     "test:e2e": "node test/e2e.js \"example_dub_packs/MoistCritical - Misinput\"",
     "test:party": "node test/party.js \"example_dub_packs/MoistCritical - Misinput\"",
     "test:lobby": "node test/full-lobby.js \"example_dub_packs/COTD Intro\"",
+    "test:browse": "node test/browse.js \"example_dub_packs/MoistCritical - Misinput\"",
     "dist": "electron-builder"
   },
   "build": {

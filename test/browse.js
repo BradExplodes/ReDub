@@ -1,0 +1,99 @@
+// Finds a pack on a stand-in for GameBanana, downloads it in the app and starts playing it.
+// Usage: node test/browse.js <pack folder>
+// Screenshots go to test/output/browse.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import electronPath from 'electron';
+import { _electron } from 'playwright-core';
+import { makeZip, standIn } from './gamebanana-standin.js';
+
+const root = path.join(import.meta.dirname, '..');
+const [packDir] = process.argv.slice(2);
+const out = path.join(import.meta.dirname, 'output', 'browse');
+await fs.rm(out, { recursive: true, force: true });
+await fs.mkdir(out, { recursive: true });
+
+const files = {};
+for (const name of await fs.readdir(packDir)) files[`Downloaded/${name}`] = await fs.readFile(path.join(packDir, name));
+files['Downloaded/_pack_info.ini'] = '[data]\ntitle="Downloaded pack"\nicon="icon.png"';
+const site = await standIn(makeZip(files));
+
+const app = await _electron.launch({
+  executablePath: electronPath,
+  args: [root],
+  env: { ...process.env, REDUB_DATA: path.join(out, 'profile'), REDUB_GAMEBANANA: site.images },
+});
+try {
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(20000);
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('502') && problems.push(m.text()));
+  let n = 0;
+  const shot = (name) => page.screenshot({ path: path.join(out, `${n++}-${name}.png`) });
+  const says = (selector, text) => page.waitForFunction(([s, t]) => document.querySelector(s)?.textContent.includes(t), [selector, text]);
+  const card = (i) => page.locator('#gbPacks article').nth(i);
+
+  await page.waitForSelector('.drift');
+  await page.click('#start');
+  await page.click('#findButton');
+  await page.waitForSelector('#browse:not([hidden])');
+  await page.waitForSelector('#gbPacks article');
+  await says('#gbCount', '41');
+  await says('#gbPage', '1 / 2');
+  await page.waitForTimeout(500);
+  await shot('find');
+  assert.equal(await page.locator('#gbPacks article').count(), 2);
+  assert.ok(await card(1).evaluate((n) => n.classList.contains('mature')), 'mature packs are blurred');
+  assert.ok(await page.locator('#gbCategory option', { hasText: 'Movies' }).count(), 'categories load');
+
+  // A damaged download is refused, and can be tried again.
+  await card(1).locator('.get').click();
+  await says('#toast', 'damaged');
+  await page.waitForFunction(() => document.querySelectorAll('#gbPacks article')[1].dataset.state === 'failed');
+  await says('#gbPacks article:nth-child(2) small', 'Couldn’t download');
+
+  // The details, then the download.
+  await card(0).locator('.open').click();
+  await says('#gbPack .about', 'Hi & welcome');
+  await says('#gbPack .facts', 'Crude or Profane');
+  await says('#gbPack .by', 'with Helper');
+  await page.waitForTimeout(300);
+  await shot('details');
+  await page.click('#gbPack .fetch');
+  await page.waitForFunction(() => document.querySelector('#gbPack').dataset.state === 'have', null, { timeout: 60000 });
+  await says('#toast', 'Added Downloaded pack');
+  await says('#gbPack .fetch', 'Play it');
+  assert.equal(await card(0).getAttribute('data-state'), 'have');
+  await shot('downloaded');
+  const saved = await fs.readFile(path.join(out, 'profile', 'packs', 'Downloaded', '.redub-source.json'), 'utf8');
+  assert.equal(JSON.parse(saved).gamebanana, 1);
+
+  // Play it goes straight to choosing characters.
+  await page.click('#gbPack .fetch');
+  await page.waitForSelector('#cast:not([hidden])');
+  await says('#castTitle', 'Downloaded pack');
+  await shot('cast');
+
+  // Back on Packs, it's there and marked new.
+  await page.click('#cast .back');
+  await page.waitForSelector('#library:not([hidden])');
+  await page.locator('#packs article', { hasText: 'Downloaded pack' }).locator('em', { hasText: 'New' }).waitFor();
+
+  // Without GameBanana, the page says so and can try again.
+  await page.click('#findButton');
+  site.close();
+  await page.waitForTimeout(200);
+  await page.fill('#gbFind', 'something else');
+  await says('#gbPacks', 'Couldn’t reach GameBanana');
+  await page.waitForTimeout(300);
+  await shot('offline');
+  assert.ok(await page.isVisible('#gbPacks .offline button'));
+
+  assert.deepEqual(problems, []);
+  console.log('Finding and downloading packs passed');
+} finally {
+  site.close();
+  await app.close();
+}

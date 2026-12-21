@@ -164,15 +164,15 @@
   }
 }
 
-/* Library */
-#library {
+/* Library, and finding packs online */
+.wall {
   position: relative;
   isolation: isolate;
   overflow: clip;
   grid-template-rows: clamp(46px, 7vh, 75px) minmax(0, 1fr);
 }
 /* Slow rings behind the packs */
-#library:before {
+.wall:before {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -203,7 +203,7 @@
     transform: translate(5%, 4%) rotate(8deg);
   }
 }
-#library section {
+.wall section {
   width: min(94vw, 1580px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -212,8 +212,8 @@
   font-size: clamp(15px, 1.3vw, 21px);
 }
 .tools,
-#library footer,
-#library footer div,
+.wall footer,
+.wall footer div,
 .search {
   display: flex;
   align-items: center;
@@ -231,7 +231,7 @@
   font-size: 2.35em;
   font-weight: 500;
 }
-#count {
+.count {
   font-size: 0.51em;
   letter-spacing: 0;
   font-weight: 500;
@@ -261,7 +261,7 @@
   border: 1px solid #aec6d1;
   box-shadow: inset 0 2px 3px #4f7f9b29;
 }
-#find {
+.find {
   min-width: 0;
   width: 100%;
   font: inherit;
@@ -270,7 +270,7 @@
   border: none;
   outline: 0;
 }
-#find::placeholder {
+.find::placeholder {
   color: var(--muted);
 }
 .search:focus-within,
@@ -278,18 +278,18 @@
 .tools select:hover {
   border-color: var(--accent);
 }
-#scroll {
+.scroll {
   overflow-y: auto;
   padding: 10px 13px;
   margin-left: -5px;
   scrollbar-color: #93bed4 transparent;
 }
-#packs {
+.grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1.3em;
 }
-#packs > p {
+.grid > p {
   grid-column: 1/-1;
   text-align: center;
   color: var(--muted);
@@ -353,7 +353,8 @@ article {
   opacity: 0.6;
 }
 .open em,
-.star {
+.star,
+.get {
   position: absolute;
   top: 14px;
   border-radius: 50px;
@@ -366,7 +367,8 @@ article {
   font-size: 0.75em;
   font-style: normal;
 }
-.star {
+.star,
+.get {
   right: 14px;
   display: grid;
   place-items: center;
@@ -375,7 +377,8 @@ article {
   height: 2.1em;
   box-shadow: 0 1px 4px #12406a30;
 }
-.star svg {
+.star svg,
+.get svg {
   width: 1.2em;
   height: 1.2em;
   stroke-width: 2.1;
@@ -388,25 +391,231 @@ article {
 #stars[aria-pressed="true"] svg {
   fill: currentColor;
 }
-#library footer {
+.wall footer {
   justify-content: flex-end;
   height: clamp(46px, 8vh, 80px);
   color: var(--muted);
   font-size: 0.94em;
 }
-#library footer button:disabled {
+.wall footer button:disabled {
   opacity: 0.3;
   cursor: default;
 }
-#page {
+.page {
   min-width: 4em;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-#library.single footer div,
+.wall.single footer div,
 #library.bare .tools > :not(h2),
-#library.bare #count {
+#library.bare .count {
   visibility: hidden;
+}
+
+/* Finding packs online */
+#browse footer {
+  justify-content: space-between;
+}
+.credit {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+#browse.single footer div {
+  visibility: hidden;
+}
+#browse .grid {
+  transition: opacity 0.2s;
+}
+#browse.loading .grid {
+  opacity: 0.6;
+}
+.online .shot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 11px;
+}
+.online .shot img,
+.online .shot .blank {
+  border-radius: 0;
+  border: none;
+}
+.mature .shot img {
+  filter: blur(14px) saturate(0.7);
+}
+/* Progress sits along the bottom of the picture while a pack downloads. */
+.online .bar {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 9%;
+  height: 7px;
+  background: #ffffffc0;
+  box-shadow: 0 1px 4px #0b2a4459;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.online:is([data-state="waiting"], [data-state="downloading"], [data-state="adding"]) .bar {
+  opacity: 1;
+}
+.online[data-state="adding"] .bar i {
+  animation: glow 1s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  to {
+    opacity: 0.55;
+  }
+}
+.online[data-state="have"] small {
+  color: var(--accent);
+}
+.online[data-state="failed"] small {
+  color: #b5482f;
+}
+/* The download button turns into cancel, then a tick. Its icons fade between each other. */
+.get svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  scale: 0.7;
+  transition:
+    opacity 0.2s,
+    scale 0.2s;
+}
+.online:is([data-state=""], [data-state="failed"]) .get svg:nth-of-type(1),
+.online:is([data-state="waiting"], [data-state="downloading"]) .get svg:nth-of-type(2),
+.online:is([data-state="adding"], [data-state="have"]) .get svg:nth-of-type(3) {
+  opacity: 1;
+  scale: 1;
+}
+.online[data-state="have"] .get {
+  color: #fff;
+  background: #0a8fdc;
+}
+.get:disabled {
+  cursor: default;
+}
+.offline {
+  grid-column: 1/-1;
+  margin-top: 12vh;
+  display: grid;
+  justify-items: center;
+  gap: 1em;
+  text-align: center;
+  color: var(--muted);
+}
+.offline button {
+  height: 2.6em;
+  padding: 0 1.4em;
+}
+.grid > .waiting {
+  animation: glow 0.9s ease-in-out infinite alternate;
+}
+.addPanel .findOnline {
+  width: 100%;
+  height: 48px;
+  margin-bottom: 0.9em;
+  gap: 0.5em;
+}
+#gbPack {
+  width: min(92vw, 640px);
+  max-height: 94dvh;
+}
+#gbPack form {
+  display: grid;
+}
+#gbPack .shot {
+  aspect-ratio: 16/9;
+  max-height: 32dvh;
+  justify-self: center;
+  margin: -0.4em -0.4em 0.9em;
+  border-radius: 13px;
+  overflow: hidden;
+  background: linear-gradient(150deg, #cfe6f3, #a9cbe0);
+}
+#gbPack .shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: black;
+  display: block;
+  transition: filter 0.3s;
+}
+#gbPack .shot.mature {
+  cursor: pointer;
+}
+#gbPack .shot.mature img {
+  filter: blur(18px) saturate(0.7);
+}
+#gbPack h2 {
+  margin: 0 0 0.2em;
+  font-size: 1.5em;
+  line-height: 1.15;
+}
+#gbPack p {
+  margin: 0 0 0.5em;
+}
+#gbPack .by {
+  color: inherit;
+}
+#gbPack .about {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 16dvh;
+  overflow-y: auto;
+  font-size: 0.9em;
+  margin: 0.4em 0 0.8em;
+  scrollbar-color: #93bed4 transparent;
+}
+#gbPack .about:empty,
+#gbPack .licence:empty,
+#gbPack .facts:empty {
+  display: none;
+}
+#gbPack .licence {
+  font-size: 0.78em;
+}
+#gbPack .about,
+#gbPack .facts {
+  transition: opacity 0.2s;
+}
+#gbPack.loading .about,
+#gbPack.loading .facts {
+  opacity: 0.4;
+}
+#gbPack .state {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.8em;
+  margin: 0.2em 0 0.9em;
+  font-size: 0.85em;
+  color: var(--muted);
+  transition:
+    opacity 0.25s,
+    display 0.25s allow-discrete;
+}
+#gbPack:not(:is([data-state="waiting"], [data-state="downloading"], [data-state="adding"], [data-state="failed"])) .state {
+  display: none;
+  opacity: 0;
+}
+@starting-style {
+  #gbPack .state {
+    opacity: 0;
+  }
+}
+#gbPack[data-state="failed"] .state .bar {
+  visibility: hidden;
+}
+#gbPack .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6em;
+}
+#gbPack .choices .flat {
+  grid-column: 1/-1;
+  height: 2.4em;
 }
 
 /* Adding packs */
@@ -513,12 +722,12 @@ article {
   font-size: 0.95em;
 }
 @media (max-width: 1050px) {
-  #packs {
+  .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
-  #packs {
+  .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1em;
   }

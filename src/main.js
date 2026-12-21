@@ -6,6 +6,8 @@ import { startServer } from './server/server.js';
 
 // Lets tests run against a throwaway profile.
 if (process.env.REDUB_DATA) app.setPath('userData', path.resolve(process.env.REDUB_DATA));
+// Lets tests use a stand-in for GameBanana.
+const standIn = process.env.REDUB_GAMEBANANA;
 
 let window;
 let server;
@@ -17,7 +19,8 @@ async function start() {
 
   const packDirs = [library];
   if (!app.isPackaged) packDirs.push(path.join(app.getAppPath(), 'example_dub_packs'));
-  const options = { packDirs, cacheDir: path.join(data, 'video-cache'), exportDir: path.join(data, 'exports'), partyDir: path.join(data, 'party'), toolsDir: path.join(data, 'tools') };
+  const gamebanana = standIn ? { api: `${standIn}/apiv11`, images: standIn } : undefined;
+  const options = { packDirs, library, gamebanana, cacheDir: path.join(data, 'video-cache'), exportDir: path.join(data, 'exports'), partyDir: path.join(data, 'party'), toolsDir: path.join(data, 'tools') };
   // Browsers tie saved settings to the address, so prefer the same port every time.
   server = await startServer({ ...options, port: 47613 }).catch(() => startServer(options));
 
@@ -49,6 +52,10 @@ async function start() {
     return filePaths;
   });
   ipcMain.handle('packs:reveal', () => shell.openPath(library));
+  // Only a pack's or creator's page on GameBanana opens in the web browser.
+  ipcMain.handle('site:open', (_, url) => {
+    if (typeof url === 'string' && /^https:\/\/gamebanana\.com\/(mods|members)\/\d+$/.test(url)) shell.openExternal(url);
+  });
   ipcMain.handle('window:is-fullscreen', () => window.isFullScreen());
   ipcMain.handle('window:set-fullscreen', (_, on) => window.setFullScreen(Boolean(on)));
 

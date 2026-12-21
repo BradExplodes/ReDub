@@ -1,0 +1,314 @@
+// Finding and downloading dub packs from GameBanana, where most Choicer Voicer packs are shared.
+// Only the app's own server uses this. Friends in a lobby can't reach it.
+import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { HttpError } from './http.js';
+import { importPack, readOrigin } from './packs.js';
+
+const DUB_MODE = 44064; // The Choicer Voicer's "Dub Mode" category
+const COMPILATIONS = 31833; // zips with several packs in them
+const PER_PAGE = 30;
+const SORTS = { popular: 'Generic_MostDownloaded', newest: 'Generic_Newest', liked: 'Generic_MostLiked' };
+const KEEP_LISTS = 10 * 60 * 1000;
+const KEEP_IMAGES = 14 * 24 * 60 * 60 * 1000;
+const MAX_DOWNLOAD = 4 * 1024 ** 3;
+const AT_ONCE = 2;
+const AGENT = 'ReDub/0.1';
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+/** GameBanana descriptions are HTML. Only their words are shown. */
+export function plainText(html = '', max = 1600) {
+  const text = String(html)
+    .replace(/<(br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '• ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x?[\da-f]+|\w+);/gi, (whole, code) => {
+      if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? whole;
+      const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+    })
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+}
+
+/**
+ * @param {{ library: string, cacheDir: string, api?: string, images?: string }} options
+ * `api` and `images` are only changed by tests, which use a stand-in for GameBanana.
+ */
+export class GameBanana {
+  constructor({ library, cacheDir, api = 'https://gamebanana.com/apiv11', images = 'https://images.gamebanana.com' }) {
+    this.library = library;
+    this.imageDir = path.join(cacheDir, 'gamebanana');
+    this.api = api;
+    this.images = images;
+    this.lists = new Map(); // url -> { at, data }
+    this.jobs = new Map(); // GameBanana id -> download
+    this.cleaned = Promise.all([this.cleanImages(), this.cleanLeftovers()]);
+  }
+
+  /** Downloads and imports that were cut short when ReDub last closed. */
+  async cleanLeftovers() {
+    const names = await fs.readdir(this.library).catch(() => []);
+    for (const name of names) {
+      if (/^\.(download-\d+\.zip|import-\w+)$/.test(name)) await fs.rm(path.join(this.library, name), { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async get(url) {
+    let response;
+    try {
+      response = await fetch(url, { headers: { 'user-agent': AGENT, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    } catch {
+      throw new HttpError(502, 'Couldn’t reach GameBanana. Check your internet connection.');
+    }
+    if (!response.ok) throw new HttpError(502, `GameBanana didn’t answer (${response.status}). Try again in a moment.`);
+    return response.json();
+  }
+
+  /** Lists don't change by the minute, and GameBanana is shared by everyone. */
+  async remembered(url) {
+    const kept = this.lists.get(url);
+    if (kept && Date.now() - kept.at < KEEP_LISTS) return kept.data;
+    const data = await this.get(url);
+    this.lists.set(url, { at: Date.now(), data });
+    if (this.lists.size > 200) this.lists.delete(this.lists.keys().next().value);
+    return data;
+  }
+
+  async categories() {
+    const subs = await this.remembered(`${this.api}/Mod/Categories?_idCategoryRow=${DUB_MODE}&_sSort=a_to_z&_bShowEmpty=false`);
+    return [
+      ...subs.filter((c) => c._nItemCount > 0).map((c) => ({ id: c._idRow, name: c._sName })),
+      { id: COMPILATIONS, name: 'Compilations' },
+    ];
+  }
+
+  /** One page of packs. `category` is one from categories(), or empty for every dub pack. */
+  async list({ page = 1, sort = 'popular', category, search = '' }) {
+    const query = new URLSearchParams({ _nPage: Math.max(1, Math.floor(page) || 1), _nPerpage: PER_PAGE, _sSort: SORTS[sort] ?? SORTS.popular });
+    const allowed = [DUB_MODE, COMPILATIONS, ...(await this.categories()).map((c) => c.id)];
+    query.set('_aFilters[Generic_Category]', allowed.includes(Number(category)) ? Number(category) : DUB_MODE);
+    // Commas separate a filter's parts, so they can't be searched for.
+    const words = String(search).replace(/,/g, ' ').trim().slice(0, 80);
+    if (words) query.set('_aFilters[Generic_Name]', `contains,${words}`);
+    const data = await this.remembered(`${this.api}/Mod/Index?${query}`);
+    const installed = await this.installed();
+    return {
+      total: data._aMetadata?._nRecordCount ?? 0,
+      perPage: PER_PAGE,
+      packs: (data._aRecords ?? []).filter((r) => r._sModelName === 'Mod').map((r) => this.summary(r, installed)),
+    };
+  }
+
+  summary(r, installed) {
+    return {
+      id: r._idRow,
+      name: String(r._sName ?? ''),
+      author: String(r._aSubmitter?._sName ?? ''),
+      category: String(r._aSubCategory?._sName ?? ''),
+      image: this.imageOf(r._aPreviewMedia, '_sFile530'),
+      likes: r._nLikeCount ?? 0,
+      views: r._nViewCount ?? 0,
+      updated: (r._tsDateUpdated || r._tsDateModified || r._tsDateAdded || 0) * 1000,
+      mature: r._sInitialVisibility !== undefined && r._sInitialVisibility !== 'show',
+      url: `https://gamebanana.com/mods/${r._idRow}`,
+      installed: installed.has(r._idRow),
+    };
+  }
+
+  /** The address of a preview picture, through this server, since the page only shows its own pictures. */
+  imageOf(media, size) {
+    const image = media?._aImages?.[0];
+    if (!image) return null;
+    const file = image[size] ?? image._sFile;
+    const base = String(image._sBaseUrl ?? '');
+    if (!base.startsWith(`${this.images}/`) || !/^[\w.-]+$/.test(file ?? '')) return null;
+    return `/gamebanana/images/${base.slice(this.images.length + 1)}/${file}`;
+  }
+
+  async details(id) {
+    const [profile, files] = await Promise.all([
+      this.remembered(`${this.api}/Mod/${Number(id)}/ProfilePage`),
+      this.remembered(`${this.api}/Mod/${Number(id)}/DownloadPage`),
+    ]);
+    const zip = pickZip(files._aFiles);
+    const credits = (profile._aCredits ?? []).flatMap((group) => (group._aAuthors ?? []).map((a) => a._sName)).filter(Boolean);
+    return {
+      ...this.summary({ ...profile, _sModelName: 'Mod' }, await this.installed()),
+      category: profile._aCategory?._idRow === DUB_MODE ? '' : String(profile._aCategory?._sName ?? ''),
+      image: this.imageOf(profile._aPreviewMedia, '_sFile800') ?? this.imageOf(profile._aPreviewMedia, '_sFile530'),
+      text: plainText(profile._sText),
+      licence: plainText(profile._sLicense, 300),
+      ratings: Object.values(profile._aContentRatings ?? {}).map(String),
+      credits: [...new Set(credits)],
+      downloads: profile._nDownloadCount ?? 0,
+      size: zip?._nFilesize ?? 0,
+      problem: zip ? null : 'This one has no .zip to download, so it can’t be added here.',
+    };
+  }
+
+  // ---- Pictures ----
+
+  /** Saves a preview picture the first time it's shown. Returns where it is on this computer. */
+  async image(parts) {
+    const where = parts.join('/');
+    if (!/^img\/[\w/.-]+\.(jpe?g|png|webp|gif)$/i.test(where) || where.includes('..')) throw new HttpError(404, 'Not found');
+    const file = path.join(this.imageDir, `${createHash('sha1').update(where).digest('hex')}${path.extname(where).toLowerCase()}`);
+    if (await fs.stat(file).catch(() => null)) return file;
+    let response;
+    try {
+      response = await fetch(`${this.images}/${where}`, { headers: { 'user-agent': AGENT }, signal: AbortSignal.timeout(20000) });
+    } catch {
+      throw new HttpError(502, 'Couldn’t reach GameBanana.');
+    }
+    if (!response.ok) throw new HttpError(404, 'Not found');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > 5 * 1024 ** 2) throw new HttpError(404, 'Not found');
+    await fs.mkdir(this.imageDir, { recursive: true });
+    const part = `${file}.${process.pid}.part`;
+    await fs.writeFile(part, bytes);
+    await fs.rename(part, file).catch(() => fs.rm(part, { force: true }));
+    return file;
+  }
+
+  async cleanImages() {
+    const names = await fs.readdir(this.imageDir).catch(() => []);
+    for (const name of names) {
+      const file = path.join(this.imageDir, name);
+      const stat = await fs.stat(file).catch(() => null);
+      if (stat && Date.now() - stat.mtimeMs > KEEP_IMAGES) await fs.rm(file, { force: true });
+    }
+  }
+
+  // ---- Downloading ----
+
+  /** GameBanana ids of the packs already in the library. */
+  async installed() {
+    const ids = new Set();
+    const folders = await fs.readdir(this.library, { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      folders
+        .filter((f) => f.isDirectory() && !f.name.startsWith('.'))
+        .map(async (f) => {
+          const origin = await readOrigin(path.join(this.library, f.name));
+          if (origin) ids.add(origin.gamebanana);
+        }),
+    );
+    return ids;
+  }
+
+  status() {
+    return [...this.jobs.values()].map(({ id, name, state, received, size, error, titles }) => ({ id, name, state, received, size, error, titles }));
+  }
+
+  /** Starts downloading a pack. Progress is in status(). */
+  download(id, name = '') {
+    id = Number(id);
+    if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Bad request');
+    const old = this.jobs.get(id);
+    if (old && ['waiting', 'downloading', 'adding'].includes(old.state)) return;
+    const job = { id, name: String(name).slice(0, 200), state: 'waiting', received: 0, size: 0, error: null, titles: [], stop: new AbortController() };
+    this.jobs.set(id, job);
+    this.next();
+  }
+
+  cancel(id) {
+    const job = this.jobs.get(Number(id));
+    if (!job) return;
+    if (['waiting', 'downloading'].includes(job.state)) {
+      job.stop.abort();
+      job.state = 'cancelled';
+    }
+    if (!['downloading', 'adding'].includes(job.state)) this.jobs.delete(job.id);
+  }
+
+  /** Forgets finished downloads once the page has seen them. */
+  dismiss(id) {
+    const job = this.jobs.get(Number(id));
+    if (job && ['done', 'failed', 'cancelled'].includes(job.state)) this.jobs.delete(job.id);
+  }
+
+  next() {
+    const running = [...this.jobs.values()].filter((j) => ['downloading', 'adding'].includes(j.state)).length;
+    const waiting = [...this.jobs.values()].filter((j) => j.state === 'waiting');
+    for (const job of waiting.slice(0, Math.max(0, AT_ONCE - running))) {
+      job.state = 'downloading';
+      this.fetchPack(job)
+        .then((titles) => {
+          job.titles = titles;
+          job.state = 'done';
+        })
+        .catch((error) => {
+          if (job.stop.signal.aborted) {
+            job.state = 'cancelled';
+            this.jobs.delete(job.id);
+          } else {
+            job.state = 'failed';
+            job.error = error.status || error.forPlayer ? error.message : 'The download failed. Try again.';
+            if (!error.status && !error.forPlayer) console.error(error);
+          }
+        })
+        .finally(() => this.next());
+    }
+  }
+
+  async fetchPack(job) {
+    const files = await this.get(`${this.api}/Mod/${job.id}/DownloadPage`);
+    const zip = pickZip(files._aFiles);
+    if (!zip) throw new HttpError(404, 'This one has no .zip to download.');
+    const url = new URL(String(zip._sDownloadUrl));
+    if (url.origin !== new URL(this.api).origin) throw new HttpError(502, 'That download isn’t on GameBanana.');
+    job.size = Number(zip._nFilesize) || 0;
+    if (job.size > MAX_DOWNLOAD) throw new HttpError(413, 'That pack is too large.');
+
+    await fs.mkdir(this.library, { recursive: true });
+    const file = path.join(this.library, `.download-${job.id}.zip`);
+    try {
+      let response;
+      try {
+        response = await fetch(url, { headers: { 'user-agent': AGENT }, signal: job.stop.signal });
+      } catch (error) {
+        if (job.stop.signal.aborted) throw error;
+        throw new HttpError(502, 'Couldn’t reach GameBanana. Check your internet connection.');
+      }
+      if (!response.ok || !response.body) throw new HttpError(502, `GameBanana didn’t send the pack (${response.status}).`);
+      job.size = Number(response.headers.get('content-length')) || job.size;
+      const md5 = createHash('md5');
+      const count = new Transform({
+        transform(chunk, _, done) {
+          job.received += chunk.length;
+          md5.update(chunk);
+          done(job.received > MAX_DOWNLOAD ? new HttpError(413, 'That pack is too large.') : null, chunk);
+        },
+      });
+      await pipeline(Readable.fromWeb(response.body), count, createWriteStream(file), { signal: job.stop.signal }).catch((error) => {
+        if (job.stop.signal.aborted || error.status) throw error;
+        throw new HttpError(502, 'The download was interrupted. Try again.');
+      });
+      const expected = String(zip._sMd5Checksum ?? '').toLowerCase();
+      if (expected && md5.digest('hex') !== expected) throw new HttpError(502, 'The download was damaged. Try again.');
+
+      job.state = 'adding';
+      const added = await importPack(file, this.library, { name: job.name || zip._sFile, origin: { gamebanana: job.id, version: String(zip._sVersion ?? '') } }).catch((error) => {
+        error.forPlayer = true;
+        throw error;
+      });
+      return added;
+    } finally {
+      await fs.rm(file, { force: true });
+    }
+  }
+}
+
+/** Packs come as one .zip. If there are several, the biggest is the pack and the rest are extras. */
+function pickZip(files = []) {
+  const zips = files.filter((f) => /\.zip$/i.test(f._sFile ?? '') && f._sDownloadUrl);
+  return zips.sort((a, b) => (b._nFilesize ?? 0) - (a._nFilesize ?? 0))[0] ?? null;
+}

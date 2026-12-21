@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { HttpError, answer, download, pathParts, receiveFile, sendFile, sendJson, sendPage } from './http.js';
+import { GameBanana } from './gamebanana.js';
+import { HttpError, answer, download, pathParts, readJson, receiveFile, sendFile, sendJson, sendPage } from './http.js';
 import { VideoCache, muxExport } from './media.js';
 import { findPacks, packFiles, publicPack } from './packs.js';
 import { Party } from './party.js';
@@ -12,9 +13,10 @@ const MAX_UPLOAD = 1024 ** 3;
 /**
  * The app's own server. Only this computer can reach it.
  * Friends connect to a separate one (see party.js), which can't see the library.
- * @param {{ packDirs: string[], cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number, tunnel?: Function }} options
+ * `library` is where added packs go. Without it, packs can't be downloaded.
+ * @param {{ packDirs: string[], library?: string, cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number, tunnel?: Function, gamebanana?: object }} options
  */
-export async function startServer({ packDirs, cacheDir, exportDir, partyDir, toolsDir, port = 0, tunnel }) {
+export async function startServer({ packDirs, library, cacheDir, exportDir, partyDir, toolsDir, port = 0, tunnel, gamebanana: gbOptions }) {
   const videos = new VideoCache(cacheDir);
   const exports = new Map();
   let packs = new Map();
@@ -32,6 +34,29 @@ export async function startServer({ packDirs, cacheDir, exportDir, partyDir, too
   }
 
   const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel });
+  const gamebanana = library ? new GameBanana({ library, cacheDir, ...gbOptions }) : null;
+
+  async function handleGameBanana(req, res, [kind, id, action, ...rest]) {
+    if (!gamebanana) throw new HttpError(404, 'Not found');
+    const query = new URL(req.url, origin).searchParams;
+    if (req.method === 'POST') {
+      if (kind !== 'downloads' || !id) throw new HttpError(404, 'Not found');
+      if (!action) gamebanana.download(id, (await readJson(req)).name);
+      else if (action === 'cancel') gamebanana.cancel(id);
+      else if (action === 'dismiss') gamebanana.dismiss(id);
+      else throw new HttpError(404, 'Not found');
+      return sendJson(res, gamebanana.status());
+    }
+    if (kind === 'categories') return sendJson(res, await gamebanana.categories());
+    if (kind === 'packs' && !id) {
+      const [page, sort, category, search] = ['page', 'sort', 'category', 'search'].map((k) => query.get(k) ?? '');
+      return sendJson(res, await gamebanana.list({ page: Number(page) || 1, sort, category, search }));
+    }
+    if (kind === 'packs') return sendJson(res, await gamebanana.details(id));
+    if (kind === 'downloads') return sendJson(res, gamebanana.status());
+    if (kind === 'images') return sendFile(req, res, await gamebanana.image([id, action, ...rest].filter(Boolean)), { 'Cache-Control': 'max-age=86400' });
+    throw new HttpError(404, 'Not found');
+  }
 
   async function exportDub(req, pack) {
     const { file } = await videos.prepare(pack);
@@ -60,6 +85,7 @@ export async function startServer({ packDirs, cacheDir, exportDir, partyDir, too
     const parts = pathParts(req.url);
     const [area, id, action, file] = parts;
     if (area === 'party') return party.handleLocal(req, res, parts.slice(1));
+    if (area === 'gamebanana') return handleGameBanana(req, res, parts.slice(1));
 
     if (req.method === 'POST') {
       if (area === 'packs' && action === 'export') return sendJson(res, await exportDub(req, getPack(id)));

@@ -49,7 +49,7 @@ test('reads a pack, sorts lines and keeps references inside it', async (t) => {
     '01_a.mp3': '',
     '01_a.txt': '[data]\ncaption="Hi"\nimage="../secret.png"\ndub_timestamps=[9.0, 2.0]\ndub_characters=["A"]',
     '02_b.wav': '',
-    '02_b.txt': '[data]\ndub_timestamps=[1.0]',
+    '02_b.ini': '[data]\ndub_timestamps=[1.0]', // some packs use .ini
     'extra.mp3': '',
   });
   const pack = await readPack(dir);
