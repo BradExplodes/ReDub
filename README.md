@@ -56,7 +56,8 @@ browser with nothing to install, or type the code into ReDub.
   **Record at the same time**.
 - Nobody hears the recordings until the video is ready. Then you all watch it together.
 - Friends using the ReDub app can share their packs with the host. A pack the host picks stays in
-  the host's library. Turn off **Share my packs with the host** in the lobby if you'd rather not.
+  the host's library. While it downloads, the host can pick a local pack and play it without
+  interrupting the transfer. Turn off **Share my packs with the host** in the lobby if you'd rather not.
 
 Only send the link to people you want in your game: anyone who has it can join while there's space.
 

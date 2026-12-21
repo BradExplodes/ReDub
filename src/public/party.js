@@ -27,7 +27,7 @@ let cast = new Map();
 let pack = null;
 let packKey = 0;
 let videoUrl = '';
-let place = 'room'; // where we are during setup: room, library, host or browse
+let place = 'room'; // room, library, waiting for a friend's pack in the library, host or browse
 let brush = ''; // the player (or ALL) the host is handing characters to
 let lag = 0.05; // seconds for a message from the host to arrive
 let shelfSent = false; // this player's packs have been offered to the host since connecting
@@ -471,8 +471,12 @@ function findPacks() {
 }
 
 function selectPack(p) {
-  // A friend's pack comes here first. The host moves on once it has arrived.
-  if (p.friend) return send({ type: 'borrow', player: p.friend.id, id: p.id });
+  if (p.friend) {
+    place = 'waiting';
+    send({ type: 'borrow', player: p.friend.id, id: p.id });
+    toast('You can play a pack from your library while this one downloads.');
+    return;
+  }
   place = 'host';
   if (state.pack?.id !== p.id) send({ type: 'pack', id: p.id });
   else if (pack) paintLobby();
@@ -585,9 +589,14 @@ async function followBorrow() {
   const b = state.borrow;
   if (b && ['done', 'failed'].includes(b.state) && borrowSeen !== b.key) {
     borrowSeen = b.key;
+    // Leaving the picker or choosing another pack gives up auto-selection, even if
+    // we return to the picker before the transfer finishes.
+    const waiting = place === 'waiting' && state.phase === 'lobby' && screenNow() === 'library';
+    if (place === 'waiting') place = 'library';
     if (b.state === 'done') {
       packsArrived();
-      place = 'host'; // the pack is being set up, and casting opens once it's ready
+      if (waiting) selectPack({ id: b.localId });
+      else toast(`“${b.title}” is ready in your library.`);
     } else {
       toast(`Couldn’t get “${b.title}”. ${b.error}`);
     }

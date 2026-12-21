@@ -18,6 +18,8 @@ const friendLibrary = path.join(out, 'friend', 'library');
 await fs.mkdir(hostLibrary, { recursive: true });
 await fs.cp(packDir, path.join(friendLibrary, 'Shared pack'), { recursive: true });
 await fs.writeFile(path.join(friendLibrary, 'Shared pack', '_pack_info.ini'), '[data]\ntitle="Shared pack"\nicon="icon.png"');
+await fs.cp(packDir, path.join(friendLibrary, 'Next pack'), { recursive: true });
+await fs.writeFile(path.join(friendLibrary, 'Next pack', '_pack_info.ini'), '[data]\ntitle="Next pack"\nicon="icon.png"');
 // Big enough to need several pieces, which is how packs get past Cloudflare's size limit.
 if (realLink) await fs.writeFile(path.join(friendLibrary, 'Shared pack', 'extra.png'), randomBytes(40 * 1024 * 1024));
 
@@ -163,6 +165,20 @@ try {
   await alex.click('#gbPack .fetch');
   await alex.on('host');
   await jess.says('#guest .packTitle', 'Diner');
+
+  // Hold Jess's upload until a different pack is already being played.
+  const upload = Promise.withResolvers();
+  await jess.route('**/party/lend', async (route) => {
+    await upload.promise;
+    await route.continue();
+  });
+  await alex.click('#swapPack');
+  const requested = jess.waitForRequest('**/party/lend');
+  await alex.locator('.friend .open', { hasText: 'Next pack' }).click();
+  await requested;
+  await alex.locator('#library .open', { hasText: 'Shared pack' }).click();
+  await jess.says('#guest .packTitle', 'Shared pack');
+  await alex.on('host');
   await jess.click('#guest .lobbyFind');
   await jess.click('#gbPacks article:first-child .open');
   await jess.waitForSelector('#gbPack[open]');
@@ -170,6 +186,15 @@ try {
   await alex.click('#startGame');
   await jess.on('booth');
   assert.equal(await jess.locator('dialog[open]').count(), 0);
+  await alex.on('booth');
+  upload.resolve();
+  await alex.says('#toast', '“Next pack” is ready in your library');
+  const library = await alex.evaluate(() => fetch('/packs').then((r) => r.json()));
+  assert.ok(library.some((p) => p.title === 'Next pack' && !p.problem));
+  for (const page of [alex, jess]) {
+    assert.ok(await page.isVisible('#booth'));
+    assert.equal(await page.textContent('#host .packTitle'), 'Shared pack');
+  }
 
   assert.equal(problems.length, 0, problems.join('\n'));
   console.log('Sharing works. Pictures are in', out);

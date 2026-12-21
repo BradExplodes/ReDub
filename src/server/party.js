@@ -164,7 +164,6 @@ export class Party {
   async #choosePack(id) {
     const { lobby } = this;
     const pack = this.getPack(id);
-    if (this.borrow && !['done', 'failed'].includes(this.borrow.state)) this.#failBorrow('The host chose another pack.');
     lobby.choosePack(pack);
     const key = lobby.packKey;
     // Once for this computer, then a smaller copy so friends aren't waiting on the host's upload speed.
@@ -195,7 +194,7 @@ export class Party {
     this.pending = null;
     if (!this.lobby) return;
     const state = this.lobby.state();
-    const borrow = this.borrow && (({ key, from, id, title, state: stage, received, total, error, via }) => ({ key, from, id, title, state: stage, received, total, error, via }))(this.borrow);
+    const borrow = this.borrow && (({ key, from, id, title, state: stage, received, total, error, via, localId }) => ({ key, from, id, title, state: stage, received, total, error, via, localId }))(this.borrow);
     for (const p of this.lobby.players) this.#tell(p, { type: 'state', you: p.id, link: this.link, borrow, shelves: this.shelfStamp, ...state });
   }
 
@@ -455,7 +454,7 @@ export class Party {
     return here.map((p) => ({ player: { id: p.id, name: p.name, colour: p.colour }, packs: this.shelves.get(p.id) }));
   }
 
-  /** Gets a friend's pack into the host's library, then plays it. */
+  /** Add the pack to the host's library. Only the host knows if they're still waiting to play it. */
   async #borrowPack(owner, id) {
     const { lobby } = this;
     if (!this.library) throw new HttpError(409, 'Packs can’t be shared in this lobby.');
@@ -495,9 +494,10 @@ export class Party {
       if (!still()) return;
       await this.refresh();
       const pack = await readPack(dirs[0]);
+      if (!still() || borrow.state === 'failed') return;
+      borrow.localId = pack.id;
       borrow.state = 'done';
       this.#changed();
-      await this.#choosePack(pack.id);
     } catch (error) {
       if (still()) this.#failBorrow(error.message || 'The pack couldn’t be added.');
     } finally {
