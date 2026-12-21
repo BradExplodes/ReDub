@@ -200,9 +200,42 @@
   font-size: 1.1em;
 }
 #startGame,
-#choosePack {
+.packButtons {
   justify-self: end;
   font-size: 1.1em;
+}
+.packButtons {
+  display: flex;
+  gap: 0.6em;
+}
+#changePack {
+  font-size: 0.9em;
+}
+#room.guest .packButtons {
+  display: none;
+}
+/* The pack's name in the casting header doubles as the way to change it. */
+#swapPack {
+  justify-self: center;
+  gap: 0.7em;
+  max-width: 100%;
+}
+#swapPack .packTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#swapPack .swap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  color: var(--accent);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+#swapPack .swap svg {
+  width: 1.1em;
+  height: 1.1em;
 }
 .waiting {
   justify-self: end;
@@ -452,7 +485,7 @@ div.player {
     grid-template-columns: 1fr auto;
     align-content: center;
   }
-  #choosePack,
+  .packButtons,
   #room .waiting {
     grid-column: 1/-1;
     width: 100%;

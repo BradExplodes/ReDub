@@ -83,6 +83,30 @@ try {
   const packs = await alex.evaluate(() => fetch('/packs').then((r) => r.json()));
   assert.ok(packs.some((p) => p.title === 'Shared pack' && !p.problem));
 
+  // The host can go back to choosing a pack, from casting or from the lobby. A pack they have now isn't offered twice.
+  await alex.click('#swapPack');
+  await alex.on('library');
+  await alex.says('#libraryTitle', 'Change pack');
+  await alex.locator('#library .open', { hasText: 'Shared pack' }).first().waitFor();
+  assert.equal(await alex.locator('.friend').count(), 0, 'a pack the host has is not offered again');
+  await alex.waitForTimeout(400);
+  await alex.shot('04-change-pack');
+  await alex.click('#library .back');
+  await alex.on('host');
+  await alex.waitForTimeout(400);
+  await alex.shot('05-casting-header');
+  await alex.click('#host .back');
+  await alex.on('room');
+  await alex.says('#choosePack', 'Back to casting');
+  await alex.waitForTimeout(500);
+  await alex.shot('06-lobby-with-pack');
+  await alex.click('#changePack');
+  await alex.on('library');
+  await alex.click('#library .back');
+  await alex.on('room');
+  await alex.click('#choosePack');
+  await alex.on('host');
+
   assert.equal(problems.length, 0, problems.join('\n'));
   console.log('Sharing works. Pictures are in', out);
 } catch (error) {

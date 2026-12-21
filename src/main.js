@@ -65,6 +65,7 @@ async function start() {
     minWidth: 820,
     minHeight: 620,
     backgroundColor: '#eff4fc',
+    icon: path.join(import.meta.dirname, 'public', 'art', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   });

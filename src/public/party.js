@@ -387,6 +387,11 @@ function paintRoom() {
   const n = state.players.length;
   $('#roomStatus').textContent = n === 1 ? 'Waiting for friends to join' : plural(n, 'player');
   $('#room .waiting span').textContent = borrowText() ?? `Waiting for ${hostName()} to choose a pack`;
+  // Once there's a pack, the main button goes back to casting it, and another one changes it.
+  const chosen = Boolean(state.pack);
+  $('#changePack').hidden = !chosen;
+  const label = chosen ? 'Back to casting' : 'Choose a pack';
+  if ($('#choosePack').firstChild.textContent.trim() !== label) $('#choosePack').firstChild.textContent = `${label} `;
 
   const open = link.status === 'open';
   const failed = link.status === 'failed';
@@ -434,14 +439,18 @@ $('#choosePack').onclick = () => {
     choosePack();
   }
 };
-function choosePack() {
+$('#changePack').onclick = () => choosePack('room');
+$('#swapPack').onclick = () => choosePack('host');
+
+/** Opens the host's packs. Backing out returns to where they came from. */
+function choosePack(from = 'room') {
   place = 'library';
   openLibrary({
-    title: 'Choose a pack',
-    backLabel: 'Lobby',
+    title: state.pack ? 'Change pack' : 'Choose a pack',
+    backLabel: from === 'host' ? 'Casting' : 'Lobby',
     favourites: false,
     back() {
-      place = 'room';
+      place = from === 'host' && pack ? 'host' : 'room';
       paintLobby();
     },
     friends: friendPacks,

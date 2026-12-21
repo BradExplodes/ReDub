@@ -31,6 +31,7 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5 14.88 8.84 20.84 9.93 16.66 14.31 17.47 20.32 12 17.7 6.53 20.32 7.34 14.31 3.16 9.93 9.12 8.84Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M4.5 19.5h15"/></symbol>
   <symbol id="i-cross" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4"/></symbol>
   <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
 </svg>
 
@@ -157,7 +158,10 @@
     <label class="switch hostOnly">Record at the same time<input type="checkbox" class="sameTime"></label>
     <span class="guestOnly"><label class="switch shareSwitch">Share my packs with the host<input type="checkbox" id="sharePacks"></label></span>
     <output id="roomStatus"></output>
-    <button id="choosePack" class="primary hostOnly">Choose a pack <svg><use href="#i-arrow"/></svg></button>
+    <div class="packButtons hostOnly">
+      <button id="changePack" hidden><svg><use href="#i-swap"/></svg>Change pack</button>
+      <button id="choosePack" class="primary">Choose a pack <svg><use href="#i-arrow"/></svg></button>
+    </div>
     <p class="waiting guestOnly"><i aria-hidden="true"></i><span></span></p>
   </div>
 </main>
@@ -166,7 +170,7 @@
 <main id="host" hidden>
   <header>
     <button class="flat back"><svg><use href="#i-back"/></svg>Lobby</button>
-    <span class="packTitle"></span>
+    <button id="swapPack" class="flat" title="Choose a different pack"><span class="packTitle"></span><span class="swap"><svg><use href="#i-swap"/></svg>Change</span></button>
     <button class="flat settings" aria-label="Settings"><svg><use href="#i-sliders"/></svg></button>
   </header>
   <h2>Who’s voicing who?</h2>
