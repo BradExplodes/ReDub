@@ -5,18 +5,17 @@ which keeps its own licenses.
 
 ## FFmpeg (GPL version 3)
 
-The Windows version of ReDub includes `ffmpeg.exe`, a separate program that ReDub runs to convert video and
-sound. It is free software under the
-[GNU General Public License, version 3](https://www.gnu.org/licenses/gpl-3.0.html), with no warranty.
+ReDub includes FFmpeg, a separate program that ReDub runs to convert video and sound. It is free software
+under the [GNU General Public License, version 3](https://www.gnu.org/licenses/gpl-3.0.html), with no warranty.
+ReDub doesn't change it, and gets it from [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) 5.3.0.
 
-- Version: 6.1.1 essentials build, made by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)
-- FFmpeg source code: https://github.com/FFmpeg/FFmpeg/commit/e38092ef93
-  ([download](https://github.com/FFmpeg/FFmpeg/archive/e38092ef93.zip))
-- Packaged by: [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) 5.3.0
+| | Version | FFmpeg source code |
+| --- | --- | --- |
+| Windows | 6.1.1 essentials build, made by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) | [Commit e38092ef93](https://github.com/FFmpeg/FFmpeg/commit/e38092ef93) ([download](https://github.com/FFmpeg/FFmpeg/archive/e38092ef93.zip)) |
+| Linux | 7.0.2 static build, made by [John Van Sickle](https://johnvansickle.com/ffmpeg/) | [Release 7.0.2](https://github.com/FFmpeg/FFmpeg/tree/n7.0.2) ([download](https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz)) |
 
-ReDub doesn't change FFmpeg. In the installed app, the program, its full license (`ffmpeg.exe.LICENSE`) and
-its build settings and included libraries (`ffmpeg.exe.README`) are in
-`resources/app.asar.unpacked/node_modules/ffmpeg-static`.
+In the installed app, the program is in `resources/app.asar.unpacked/node_modules/ffmpeg-static`. Its full license
+and a list of the libraries built into it are next to it, in the files ending in `.LICENSE` and `.README`.
 
 ## Other software
 

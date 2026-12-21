@@ -1,0 +1,80 @@
+# Builds the Linux app, then plays it on two versions of Ubuntu.
+# The finished AppImage is under Artifacts on the run's page. Nothing is released from here.
+name: Linux
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Also share a pack through a real Cloudflare link
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ReDub for Linux
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: ReDub for Linux
+          path: app
+      - run: chmod +x app/*.AppImage
+      - name: Make a pack to play
+        run: node test/demo-pack.js
+      - name: Dub a pack alone and save the video
+        run: xvfb-run -a node test/e2e.js "test/output/demo/Moonlight Bakery" "$(ls "$PWD"/app/*.AppImage)"
+      - name: Find and download packs
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a node test/browse.js "test/output/demo/Moonlight Bakery" "$(ls "$PWD"/app/*.AppImage)"
+      - name: Share a pack in a lobby
+        if: ${{ !cancelled() }}
+        run: node test/share.js "test/output/demo/Moonlight Bakery"
+      - name: Share a pack through a real link
+        if: ${{ !cancelled() && inputs.link }}
+        run: node test/share.js "test/output/demo/Moonlight Bakery" --link
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Pictures from ${{ matrix.os }}
+          path: |
+            test/output/**/*.png
+            test/output/**/export.mp4
+            !test/output/**/profile/**

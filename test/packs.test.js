@@ -98,7 +98,7 @@ test('imports a .rar, keeping everything inside the library', async (t) => {
     (await importPack(rar, library)).map((p) => [p.title, path.basename(p.dir)]),
     [['From a rar', 'Pack']],
   );
-  assert.deepEqual(await fs.readdir(root), ['library', 'Shared.rar']);
+  assert.deepEqual((await fs.readdir(root)).sort(), ['Shared.rar', 'library']);
   const [pack] = await findPacks(library);
   assert.equal(pack.lines.length, 1);
 

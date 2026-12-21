@@ -42,7 +42,10 @@
       }
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "category": "Game",
+      "synopsis": "Dub over video clips with your own voice",
+      "artifactName": "ReDub-${version}.${ext}"
     },
     "extraFiles": [
       {
@@ -50,7 +53,10 @@
         "to": "LICENSE.redub.txt"
       },
       "THIRD-PARTY-NOTICES.md"
-    ]
+    ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    }
   },
   "dependencies": {
     "ffmpeg-static": "^5.3.0",

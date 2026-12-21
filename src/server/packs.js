@@ -72,6 +72,8 @@ export async function readPack(dir) {
   // Only plain files directly in the folder can be referenced, so metadata
   // can't point at anything outside the pack.
   const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+  // Linux lists files in no particular order. This keeps lines that start together in the same order everywhere.
+  files.sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
   const byLower = new Map(files.map((f) => [f.toLowerCase(), f]));
   const find = (base, exts) => {
     for (const ext of exts) {
