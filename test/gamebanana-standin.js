@@ -65,10 +65,14 @@ export async function standIn(pack = PACK) {
     const json = (data) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(data));
     const origin = `http://127.0.0.1:${server.address().port}`;
     if (url.pathname === '/apiv11/Mod/Categories') return json([{ _idRow: 48023, _sName: 'Movies', _nItemCount: 3 }, { _idRow: 9, _sName: 'Empty', _nItemCount: 0 }]);
+    if (url.pathname === '/apiv11/Mod/Multi') {
+      const ids = url.searchParams.get('_csvRowIds').split(',').map(Number);
+      return json(ids.map((id) => ({ _idRow: id, _aFiles: [{ _sFile: id === 4 ? 'pack.7z' : 'pack.zip' }] })));
+    }
     if (url.pathname === '/apiv11/Mod/Index') {
       return json({
         _aMetadata: { _nRecordCount: 41 },
-        _aRecords: [1, 2].map((id) => ({
+        _aRecords: [1, 2, 4].map((id) => ({
           _idRow: id,
           _sModelName: 'Mod',
           _sName: `Pack ${id}`,

@@ -76,7 +76,7 @@ button:not(.star, .get, .flat):disabled {
   cursor: default;
 }
 .star:hover,
-.get:not(:disabled):hover {
+.get:not(:disabled, [aria-disabled="true"]):hover {
   transform: scale(1.12);
 }
 #settings select:hover {

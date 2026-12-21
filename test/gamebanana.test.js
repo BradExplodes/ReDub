@@ -43,10 +43,11 @@ test('lists dub packs, with search and categories passed on safely', async (t) =
   const page = await gamebanana.list({ page: 2, sort: 'newest', category: '48023', search: 'shrek, donkey' });
   assert.equal(page.total, 41);
   assert.deepEqual(
-    page.packs.map((p) => [p.id, p.name, p.author, p.category, p.mature, p.installed]),
+    page.packs.map((p) => [p.id, p.name, p.author, p.category, p.mature, p.installed, p.archive]),
     [
-      [1, 'Pack 1', 'Pothas', 'Movies', false, false],
-      [2, 'Pack 2', 'Pothas', 'Movies', true, false],
+      [1, 'Pack 1', 'Pothas', 'Movies', false, false, 'zip'],
+      [2, 'Pack 2', 'Pothas', 'Movies', true, false, 'zip'],
+      [4, 'Pack 4', 'Pothas', 'Movies', false, false, '7z'],
     ],
   );
   assert.equal(page.packs[0].image, '/gamebanana/images/img/ss/mods/530-a.jpg');
@@ -77,7 +78,7 @@ test('details are plain text with credits and ratings', async (t) => {
   assert.deepEqual(pack.credits, ['Pothas', 'Helper']);
   assert.equal(pack.size, PACK.length);
   assert.equal(pack.problem, null);
-  assert.match((await gamebanana.details(4)).problem, /no \.zip/);
+  assert.match((await gamebanana.details(4)).problem, /a \.7z file/);
 });
 
 test('downloads a pack into the library and remembers it', async (t) => {
@@ -104,7 +105,7 @@ test('refuses damaged downloads and files from anywhere else', async (t) => {
   gamebanana.download(3, 'Elsewhere');
   assert.match((await finished(gamebanana, 3)).error, /isn’t on GameBanana/);
   gamebanana.download(4, 'Not a zip');
-  assert.match((await finished(gamebanana, 4)).error, /no \.zip/);
+  assert.match((await finished(gamebanana, 4)).error, /a \.7z file/);
   assert.deepEqual(await findPacks(library), []);
   assert.deepEqual((await fs.readdir(library)).filter((f) => !f.startsWith('.import-')), []);
 });

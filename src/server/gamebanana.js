@@ -99,12 +99,29 @@ export class GameBanana {
     const words = String(search).replace(/,/g, ' ').trim().slice(0, 80);
     if (words) query.set('_aFilters[Generic_Name]', `contains,${words}`);
     const data = await this.remembered(`${this.api}/Mod/Index?${query}`);
-    const installed = await this.installed();
+    const records = (data._aRecords ?? []).filter((r) => r._sModelName === 'Mod');
+    const [installed, kinds] = await Promise.all([this.installed(), this.fileKinds(records.map((r) => r._idRow))]);
     return {
       total: data._aMetadata?._nRecordCount ?? 0,
       perPage: PER_PAGE,
-      packs: (data._aRecords ?? []).filter((r) => r._sModelName === 'Mod').map((r) => this.summary(r, installed)),
+      packs: records.map((r) => ({ ...this.summary(r, installed), archive: kinds.get(r._idRow) ?? 'zip' })),
     };
+  }
+
+  /**
+   * What kind of file each pack comes in: 'zip', or another archive ReDub can't open, like 'rar'.
+   * One request covers a whole page. If it fails, the packs are assumed to be .zip files.
+   */
+  async fileKinds(ids) {
+    const kinds = new Map();
+    if (!ids.length) return kinds;
+    try {
+      const rows = await this.remembered(`${this.api}/Mod/Multi?_csvRowIds=${ids.join(',')}&_csvProperties=_idRow,_aFiles`);
+      for (const row of Array.isArray(rows) ? rows : []) kinds.set(row._idRow, archiveOf(row._aFiles));
+    } catch {
+      // The download explains itself if it turns out not to be a .zip.
+    }
+    return kinds;
   }
 
   summary(r, installed) {
@@ -150,7 +167,8 @@ export class GameBanana {
       credits: [...new Set(credits)],
       downloads: profile._nDownloadCount ?? 0,
       size: zip?._nFilesize ?? 0,
-      problem: zip ? null : 'This one has no .zip to download, so it can’t be added here.',
+      archive: archiveOf(files._aFiles),
+      problem: zip ? null : cantOpen(archiveOf(files._aFiles)),
     };
   }
 
@@ -262,7 +280,7 @@ export class GameBanana {
   async fetchPack(job) {
     const files = await this.get(`${this.api}/Mod/${job.id}/DownloadPage`);
     const zip = pickZip(files._aFiles);
-    if (!zip) throw new HttpError(404, 'This one has no .zip to download.');
+    if (!zip) throw new HttpError(404, cantOpen(archiveOf(files._aFiles)));
     const url = new URL(String(zip._sDownloadUrl));
     if (url.origin !== new URL(this.api).origin) throw new HttpError(502, 'That download isn’t on GameBanana.');
     job.size = Number(zip._nFilesize) || 0;
@@ -306,6 +324,16 @@ export class GameBanana {
     }
   }
 }
+
+/** 'zip' if a pack can be downloaded here, otherwise the kind of file it comes in. */
+function archiveOf(files = []) {
+  if (pickZip(files)) return 'zip';
+  const kinds = files.map((f) => /\.(\w+)$/.exec(f._sFile ?? '')?.[1]?.toLowerCase()).filter(Boolean);
+  return kinds[0] ?? 'none';
+}
+
+const cantOpen = (kind) =>
+  kind === 'none' ? 'This one has nothing to download.' : `This pack is a .${kind} file. ReDub can only add .zip packs for now.`;
 
 /** Packs come as one .zip. If there are several, the biggest is the pack and the rest are extras. */
 function pickZip(files = []) {

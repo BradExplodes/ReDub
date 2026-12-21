@@ -81,9 +81,10 @@ function card(p) {
   return node;
 }
 
-/** What a pack is doing right now: '', 'waiting', 'downloading', 'adding', 'have' or 'failed'. */
+/** What a pack is doing right now: '', 'waiting', 'downloading', 'adding', 'have', 'failed', or 'locked' if it isn't a .zip. */
 function stateOf(p) {
   if (owned.has(p.id)) return 'have';
+  if (p.archive && p.archive !== 'zip') return 'locked';
   const job = jobs.get(p.id);
   if (job && ACTIVE.includes(job.state)) return job.state;
   return failed.has(p.id) ? 'failed' : '';
@@ -107,7 +108,9 @@ function paintCard(node, p) {
   if (small.textContent !== words) small.textContent = words;
   const get = node.querySelector('.get');
   get.disabled = state === 'have';
-  const label = { have: 'In your library', waiting: 'Cancel', downloading: 'Cancel', adding: 'Adding' }[state] ?? 'Download';
+  // Not disabled, so hovering still shows why. Pressing it does nothing.
+  get.ariaDisabled = state === 'locked' ? 'true' : null;
+  const label = { have: 'In your library', waiting: 'Cancel', downloading: 'Cancel', adding: 'Adding', locked: `Can’t add .${p.archive} packs yet` }[state] ?? 'Download';
   get.ariaLabel = `${label}: ${p.name}`;
   get.title = label;
 }

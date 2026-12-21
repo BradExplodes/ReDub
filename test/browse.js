@@ -44,7 +44,9 @@ try {
   await says('#gbPage', '1 / 2');
   await page.waitForTimeout(500);
   await shot('find');
-  assert.equal(await page.locator('#gbPacks article').count(), 2);
+  assert.equal(await page.locator('#gbPacks article').count(), 3);
+  assert.equal(await card(2).getAttribute('data-state'), 'locked', 'a .7z pack can’t be downloaded');
+  assert.equal(await card(2).locator('.get').getAttribute('title'), 'Can’t add .7z packs yet');
   assert.ok(await card(1).evaluate((n) => n.classList.contains('mature')), 'mature packs are blurred');
   assert.ok(await page.locator('#gbCategory option', { hasText: 'Movies' }).count(), 'categories load');
 
