@@ -81,5 +81,8 @@ GitHub when it opens, to see if there's a new version.
 ReDub's code is under the [MIT license](LICENSE). It includes FFmpeg, which is under the GPL, and other
 open source software listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+The music is “Small Towns Smaller Lives” and “Whatever” by HoliznaCC0, from the album
+[Lo-fi and Chill](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/). You can turn it down or off in Settings.
+
 Packs belong to the people who made them and the owners of their footage. ReDub is a separate project
 from The Choicer Voicer, GameBanana and Cloudflare, and isn't endorsed by them.

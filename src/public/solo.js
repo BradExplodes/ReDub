@@ -129,4 +129,4 @@ export function download(url) {
 }
 
 $('#start').onclick = () => openSolo();
-$('#faves').onclick = () => openSolo({ favourites: true });
+$('#allPacks').onclick = () => openSolo();

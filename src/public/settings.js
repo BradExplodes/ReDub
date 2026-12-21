@@ -11,6 +11,7 @@ export const settings = {
   tail: 0.5, // seconds to keep recording after it
   volume: 0.8, // of original lines in the booth
   sounds: 0.5,
+  music: 0.6,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   voice: 1, // levels in the finished video
   backing: 1,
@@ -69,24 +70,20 @@ export async function toggleFullscreen() {
   else if (document.fullscreenElement) await document.exitFullscreen();
   else await document.documentElement.requestFullscreen();
 }
-function showFullscreen(on) {
-  $('#fullSetting').checked = on;
-  $('#wide span').textContent = on ? 'Windowed' : 'Full screen';
-}
+const showFullscreen = (on) => ($('#fullSetting').checked = on);
 if (desktop) {
   desktop.isFullscreen().then(showFullscreen);
   desktop.onFullscreen(showFullscreen);
 } else {
   document.addEventListener('fullscreenchange', () => showFullscreen(Boolean(document.fullscreenElement)));
 }
-$('#wide').onclick = toggleFullscreen;
 $('#fullSetting').onchange = toggleFullscreen;
 
 // ---- The window ----
 
 const seconds = (v) => (v ? `${v} s` : 'Off');
 const percent = (v) => `${Math.round(v * 100)}%`;
-const SLIDERS = { delay: seconds, tail: seconds, volume: percent, sounds: percent };
+const SLIDERS = { delay: seconds, tail: seconds, volume: percent, sounds: percent, music: percent };
 
 /** Screens that need to react to a change listen for this, with the setting's name in detail. */
 const changed = (name) => document.dispatchEvent(new CustomEvent('setting', { detail: name }));
@@ -125,8 +122,10 @@ async function listMics() {
 }
 
 let testing = false;
+export const micTesting = () => testing;
 async function testMic(on) {
   testing = on;
+  changed('testing'); // music would show up on the meter
   $('#testMic').textContent = on ? 'Stop' : 'Test';
   if (!on) {
     $('#meter').style.width = '0%';

@@ -50,9 +50,22 @@ try {
     }
   });
 
+  // Which music is playing: '' for none.
+  const music = (name) =>
+    page.waitForFunction((n) => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0).map((a) => a.id).join() === n, name);
+
   await page.waitForSelector('.drift');
+  await music('menuMusic');
   await page.waitForTimeout(400);
   await shot('title');
+  // The real browser stays shut: this only notes what it was asked to open.
+  await app.evaluate(({ shell }) => (shell.openExternal = (url) => (globalThis.opened = url)));
+  await page.click('#github');
+  await page.waitForTimeout(200);
+  assert.equal(await app.evaluate(() => globalThis.opened), 'https://github.com/BradExplodes/ReDub');
+  await page.click('#allPacks');
+  await page.waitForSelector('#library:not([hidden])');
+  await page.click('#library .back');
   await page.click('#start');
   await page.fill('#find', 'pack');
   assert.equal(await page.locator('#packs > article .open').count(), 2);
@@ -65,6 +78,7 @@ try {
   const roles = await page.locator('#cast .pick').count();
   await page.locator('#cast .pick').last().click();
   await says('#total', `${roles - 1} voice`);
+  await music('lobbyMusic');
   await page.waitForTimeout(600);
   await shot('cast');
   await page.click('#enter');
@@ -75,8 +89,28 @@ try {
   await page.waitForTimeout(300);
   assert.ok((await marker()) > started + 5, 'the marker moves along the waveform');
   await page.waitForTimeout(900);
+  await music('');
   await shot('booth');
+  const [above, below] = await page.evaluate(() => {
+    const words = document.createRange();
+    words.selectNodeContents(document.querySelector('#words'));
+    const text = words.getBoundingClientRect();
+    return [text.top - document.querySelector('#picture').getBoundingClientRect().bottom, document.querySelector('.track').getBoundingClientRect().top - text.bottom];
+  });
+  assert.ok(Math.abs(above - below) < 4, `the words sit halfway between the video and the waveform (${above}, ${below})`);
   assert.ok(await page.isDisabled('#next'), 'no moving on without a take');
+  // Short lines have a narrower waveform, which still belongs in the middle.
+  const offCentre = await page.evaluate(() => {
+    const track = document.querySelector('.track');
+    const { width } = track.style;
+    const measured = ['100%', '40%', width].map((w) => {
+      track.style.width = w;
+      const box = track.getBoundingClientRect();
+      return Math.abs(box.left + box.right - innerWidth) / 2;
+    });
+    return Math.max(...measured);
+  });
+  assert.ok(offCentre < 2, `the waveform is centred (off by ${offCentre})`);
   const total = Number((await page.textContent('#line')).split(' of ')[1]);
 
   const before = await page.evaluate(() => window.sounds);
@@ -99,6 +133,8 @@ try {
   // Second line: cancel in the run-up, which keeps nothing, then record everything that's left.
   await page.keyboard.press('ArrowRight');
   await says('#line', 'Line 2');
+  await page.waitForTimeout(350);
+  await shot('second-line');
   await says('#listen', 'Stop');
   await page.keyboard.press(' ');
   await says('#record', 'Ready in');
@@ -122,6 +158,7 @@ try {
   await page.waitForTimeout(700);
   await shot('making');
   await page.waitForSelector('#premiere[data-state=ready]');
+  await music('');
   await page.waitForTimeout(600);
   await shot('ready');
   await page.click('#playFilm');

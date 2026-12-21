@@ -29,6 +29,12 @@ const friendApp = await startServer(options('friend', []));
 
 const { player, shots, problems, close, photographFailure } = makePlayers(out, realLink ? 60000 : 20000);
 
+// Which music someone hears: '' for none.
+const music = (name, ...people) =>
+  Promise.all(
+    people.map((p) => p.waitForFunction((n) => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0).map((a) => a.id).join() === n, name)),
+  );
+
 let failed;
 try {
   // ---- Getting together ----
@@ -61,6 +67,7 @@ try {
   await jess.click('#joinPanel .primary');
   await jess.on('room');
   await alex.says('#roomStatus', '3 players');
+  await music('lobbyMusic', alex, sam, jess);
   await alex.waitForTimeout(400);
   await shots('04-lobby', alex, sam);
 
@@ -73,6 +80,8 @@ try {
 
   // ---- Casting ----
   await alex.click('#choosePack');
+  await alex.waitForTimeout(900);
+  await music('lobbyMusic', alex); // looking for a pack doesn't change it
   await alex.locator('.open', { hasText: 'Test pack' }).click();
   await alex.on('host');
   await sam.on('guest');
@@ -93,10 +102,11 @@ try {
   // ---- Taking turns ----
   await alex.click('#startGame');
   await Promise.all([alex, sam, jess].map((p) => p.on('booth')));
-  await alex.waitForTimeout(600);
-  await shots('06-turn', alex, sam, jess);
   // The original plays by itself, for everyone.
   await sam.says('#watching strong', 'The original line');
+  await music('', alex, sam, jess);
+  await alex.waitForTimeout(600);
+  await shots('06-turn', alex, sam, jess);
   await alex.says('#listen', 'Original');
   const heard = () => Promise.all([sam, jess].map((p) => p.evaluate(() => window.sounds)));
   const before = await heard();

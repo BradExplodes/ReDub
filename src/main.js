@@ -55,7 +55,7 @@ async function start() {
   ipcMain.handle('packs:reveal', () => shell.openPath(library));
   // Only a pack's or creator's page on GameBanana opens in the web browser.
   ipcMain.handle('site:open', (_, url) => {
-    if (typeof url === 'string' && /^https:\/\/gamebanana\.com\/(mods|members)\/\d+$/.test(url)) shell.openExternal(url);
+    if (url === 'https://github.com/BradExplodes/ReDub' || (typeof url === 'string' && /^https:\/\/gamebanana\.com\/(mods|members)\/\d+$/.test(url))) shell.openExternal(url);
   });
   handleUpdates((share) => !window.isDestroyed() && window.webContents.send('update:progress', share));
   ipcMain.handle('window:is-fullscreen', () => window.isFullScreen());

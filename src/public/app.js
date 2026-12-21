@@ -2,13 +2,14 @@
 import { audioContext } from './audio.js';
 import { boothBusy } from './booth.js';
 import { refreshPacks, someStills } from './library.js';
+import './music.js';
 import { measure } from './pack.js';
 import { inParty } from './party.js';
 import { sfx } from './sfx.js';
 import { soloUnsaved } from './solo.js';
 import { settings } from './settings.js';
 import { offerUpdate } from './update.js';
-import { $, $$, defineScreen, el, screenNow, show, visitor } from './util.js';
+import { $, $$, defineScreen, desktop, el, screenNow, show, visitor } from './util.js';
 
 const step = (by) => () => {
   const buttons = $$('#title button');
@@ -24,6 +25,11 @@ defineScreen('title', {
   keys: { arrowdown: step(1), arrowright: step(1), arrowup: step(-1), arrowleft: step(-1), enter: () => $('#start').click() },
 });
 $('#guide').onclick = () => $('#help').showModal();
+$('#github').onclick = () => {
+  const url = 'https://github.com/BradExplodes/ReDub';
+  if (desktop) desktop.openSite(url);
+  else window.open(url, '_blank', 'noopener');
+};
 
 // ---- Stills from the player's own packs drift across the title screen ----
 // They can be dragged, and flung. Then they ease back to drifting.
@@ -100,12 +106,26 @@ function holdable(drift) {
   drift.addEventListener('pointercancel', letGo);
 }
 
+// Silent in the booth, where the microphone may be about to listen.
+const quiet = (button) => button.closest('#booth') || boothBusy();
+// With a mouse, buttons sound as they go down and again as they come up. A finger might only be scrolling.
+let held = false;
+let clicked = false;
+document.addEventListener('pointerdown', (event) => {
+  const button = event.pointerType === 'mouse' && event.button === 0 && event.target.closest?.('button:not(:disabled), .switch');
+  held = clicked = Boolean(button) && !quiet(button);
+  if (held) sfx('press');
+});
+document.addEventListener('pointerup', () => {
+  if (held) sfx('release');
+  held = false;
+});
+document.addEventListener('keydown', () => (clicked = false));
 document.addEventListener('click', (event) => {
   const button = event.target.closest?.('button, .switch input');
   if (!button) return;
   audioContext();
-  // Silent in the booth, where the microphone may be about to listen.
-  if (!button.closest('#booth') && !boothBusy()) sfx('tap');
+  if (!clicked && !quiet(button)) sfx('tap');
   // After a mouse click, hand the keyboard back to the booth's shortcuts.
   if (event.detail && button.closest('#booth')) button.blur();
 });

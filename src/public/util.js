@@ -129,6 +129,7 @@ export function show(name) {
   // The old screen stays underneath while the new one fades in, so nothing in it may be pressed.
   for (const main of $$('main')) main.hidden = main.inert = main.id !== name;
   screens[name]?.enter?.();
+  document.dispatchEvent(new CustomEvent('screen', { detail: name }));
 }
 
 document.addEventListener('keydown', (event) => {

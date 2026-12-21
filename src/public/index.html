@@ -29,6 +29,7 @@
   <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-8 13-8 13 0M15.5 5a3.4 3.4 0 0 1 0 6.3M18 14.2q3.5 1.4 3.5 5.8"/></symbol>
   <symbol id="i-wide" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5 14.88 8.84 20.84 9.93 16.66 14.31 17.47 20.32 12 17.7 6.53 20.32 7.34 14.31 3.16 9.93 9.12 8.84Z"/></symbol>
+  <symbol id="i-packs" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="2.5"/><path d="M5.5 6h13M8 3h8"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M4.5 19.5h15"/></symbol>
   <symbol id="i-cross" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4"/></symbol>
@@ -45,8 +46,8 @@
   </div>
   <nav class="shortcuts" aria-label="Quick access">
     <button id="guide"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8q-1 .4-1 2M12 16.8v.1"/></svg>How to play</button>
-    <button id="faves"><svg><use href="#i-star"/></svg>Favourites</button>
-    <button id="wide"><svg><use href="#i-wide"/></svg><span>Full screen</span></button>
+    <button id="allPacks"><svg><use href="#i-packs"/></svg>Dub packs</button>
+    <button id="github"><svg><use href="#i-star"/></svg>Star on GitHub</button>
   </nav>
 </main>
 
@@ -292,6 +293,7 @@
         <h3>Sound</h3>
         <label class="row">Original lines<output></output><input id="volume" type="range" min="0" max="1" step="0.05"></label>
         <label class="row">Game sounds<output></output><input id="sounds" type="range" min="0" max="1" step="0.05"></label>
+        <label class="row">Music<output></output><input id="music" type="range" min="0" max="1" step="0.05"></label>
         <h3>Display</h3>
         <label class="row switch">Full screen<input type="checkbox" id="fullSetting"></label>
         <label class="row switch">Background motion<input type="checkbox" id="motion"></label>
@@ -352,9 +354,12 @@
     <p>Press <b>Space</b> to record. When the marker reaches the waveform, say your line. You can retake it as often as you like.</p>
     <p>Move on with <b>→</b> once you have a take, and go back with <b>←</b>. After the last line, ReDub makes your video.</p>
     <p>In multiplayer, the host chooses who voices who. You won’t hear anyone’s takes until the premiere.</p>
+    <p>Music: “Small Towns Smaller Lives” and “Whatever” by HoliznaCC0</p>
     <button class="primary">Got it</button>
   </form>
 </dialog>
+<audio id="menuMusic" loop></audio>
+<audio id="lobbyMusic" loop></audio>
 <div id="dropHere" hidden><p>Drop to add it</p></div>
 <div id="toast" role="status" hidden></div>
 </body>

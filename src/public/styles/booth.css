@@ -3,7 +3,10 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  grid-template-rows: minmax(0, 1fr) auto;
+  --video: min(59vw, 101dvh);
+  /* Spare height, the video, the words, the waveform. Spare height is shared, so the words stay halfway
+     between the video and the waveform. */
+  grid-template-rows: minmax(0, 1fr) minmax(0, calc(var(--video) * 9 / 16)) minmax(min-content, 1fr) auto;
   padding: 4.3dvh 0;
   background: radial-gradient(ellipse at 50% 29%, #17191c, #0c0d0f 63%, #08090b);
   color: #f5f7fb;
@@ -41,10 +44,16 @@
 .scene {
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr min(59vw, 101dvh) 1fr;
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: 1fr var(--video) 1fr;
   align-items: center;
 }
+.scene > :not(header) {
+  grid-row: 2;
+}
 .scene header {
+  grid-area: 1 / 1 / 3;
   display: flex;
   align-self: start;
   justify-content: flex-start;
@@ -142,6 +151,9 @@
 
 /* The line and its waveform */
 .console {
+  display: grid;
+  grid-row: 3 / 5;
+  grid-template-rows: subgrid;
   width: 89.5vw;
   margin: 0 auto;
   text-align: center;
@@ -161,6 +173,7 @@
   position: relative;
   --p: 0%;
   border: 1px solid #3b4049;
+  width: 100%; /* until the line's length is known */
   height: 24dvh;
   margin: 0 auto;
   display: grid;
@@ -312,11 +325,20 @@
 }
 @media (max-aspect-ratio: 11/10), (max-width: 670px) {
   #booth {
+    grid-template-rows: minmax(0, 1fr) auto auto;
     padding: 1dvh 0 3dvh;
   }
   .scene {
+    grid-row: 1;
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr auto;
+  }
+  .scene > :not(header),
+  .scene header {
+    grid-area: auto;
+  }
+  .console {
+    grid-row: 2 / 4;
   }
   .scene header {
     justify-content: space-between;
