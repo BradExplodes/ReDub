@@ -69,6 +69,17 @@ try {
   await says('#gbPack .by', 'with Helper');
   await page.waitForTimeout(300);
   await shot('details');
+  // A long description scrolls by itself, and never the whole pop-up.
+  const scrolls = await page.evaluate(() => {
+    const about = document.querySelector('#gbPack .about');
+    const text = about.textContent;
+    about.textContent = 'A long description. '.repeat(200);
+    const over = (n) => n.scrollHeight > n.clientHeight + 1;
+    const found = [over(document.querySelector('#gbPack')), over(about)];
+    about.textContent = text;
+    return found;
+  });
+  assert.deepEqual(scrolls, [false, true]);
   await page.click('#gbPack .fetch');
   await page.waitForFunction(() => document.querySelector('#gbPack').dataset.state === 'have', null, { timeout: 60000 });
   await says('#toast', 'Added Downloaded pack');

@@ -109,12 +109,12 @@
 .drift.held {
   cursor: grabbing;
 }
-.drift .track,
+.drift .reel,
 .drift .stills {
   display: flex;
   flex: none;
 }
-.drift .track {
+.drift .reel {
   will-change: translate;
 }
 .drift .stills {
@@ -129,8 +129,7 @@
 .drift img {
   width: min(11vw, 19vh);
   aspect-ratio: 16/9;
-  object-fit: contain;
-  background: #101a26;
+  object-fit: cover; /* fills the frame, so odd-shaped stills have no dark bars */
   border-radius: 7px;
   box-shadow: 0 4px 6px #28558b27;
   transform: perspective(580px) rotateY(-19deg) rotateX(8deg);
@@ -566,15 +565,23 @@ article {
 }
 #gbPack {
   width: min(92vw, 640px);
-  max-height: 94dvh;
+  max-height: none;
+  overflow: hidden;
 }
+/* Everything fits in the window. The description scrolls, and the picture gives way on short windows. */
 #gbPack form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(94dvh - 3.2em - 2px);
+}
+#gbPack form > * {
+  flex: none;
 }
 #gbPack .shot {
+  flex: 0 1 min(32dvh, 48vw, 330px);
+  min-height: 0;
   aspect-ratio: 16/9;
-  max-height: 32dvh;
-  justify-self: center;
+  align-self: center;
   margin: -0.4em -0.4em 0.9em;
   border-radius: 13px;
   overflow: hidden;
@@ -608,6 +615,8 @@ article {
 #gbPack .about {
   white-space: pre-line;
   overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  min-height: 3em;
   max-height: 16dvh;
   overflow-y: auto;
   font-size: 0.9em;

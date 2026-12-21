@@ -42,7 +42,7 @@ function draw(time = position) {
   const visible = Math.min(Math.max(WINDOW, lead + 1), total);
   const elapsed = clamp(time + lead, 0, total);
   const left = clamp(elapsed - visible / 2, 0, total - visible) - lead; // time at the left edge
-  const track = $('.track');
+  const track = $('#booth .track');
   track.style.width = `${Math.min(1, visible / WINDOW) * 100}%`;
   track.style.setProperty('--p', `${((elapsed - lead - left) / visible) * 100}%`);
 

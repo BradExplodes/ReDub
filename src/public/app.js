@@ -37,7 +37,7 @@ async function showStills() {
     }
     if (stills.length < 4 || $('.drift')) return;
     const group = () => el('div', { className: 'stills' }, ...stills.map((src) => el('img', { src, alt: '', draggable: false })));
-    const track = el('div', { className: 'track' }, group(), group()); // twice, so the loop has no seam
+    const track = el('div', { className: 'reel' }, group(), group()); // twice, so the loop has no seam
     const drift = el('div', { className: 'drift', ariaHidden: 'true' }, track);
     $('#title').append(drift);
     new ResizeObserver(() => (strip.width = track.firstChild.offsetWidth)).observe(track.firstChild);
@@ -61,7 +61,7 @@ function moveStrip(now) {
     strip.x += strip.speed * dt;
   }
   if (strip.width) strip.x = (((strip.x % strip.width) - strip.width) % strip.width) || 0; // keeps it between -width and 0
-  $('.drift .track').style.translate = `${strip.x}px`;
+  $('.drift .reel').style.translate = `${strip.x}px`;
   strip.frame = requestAnimationFrame(moveStrip);
 }
 

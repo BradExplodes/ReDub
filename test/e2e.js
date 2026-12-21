@@ -70,6 +70,10 @@ try {
   await page.click('#enter');
   await page.waitForSelector('#booth:not([hidden])', { timeout: 120000 });
   await says('#listen', 'Stop'); // the original line plays by itself
+  const marker = () => page.evaluate(() => document.querySelector('#cursor').getBoundingClientRect().left);
+  const started = await marker();
+  await page.waitForTimeout(300);
+  assert.ok((await marker()) > started + 5, 'the marker moves along the waveform');
   await page.waitForTimeout(900);
   await shot('booth');
   assert.ok(await page.isDisabled('#next'), 'no moving on without a take');
