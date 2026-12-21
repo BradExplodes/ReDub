@@ -6,7 +6,8 @@ import { measure } from './pack.js';
 import { inParty } from './party.js';
 import { sfx } from './sfx.js';
 import { soloUnsaved } from './solo.js';
-import { $, $$, defineScreen, el, show, visitor } from './util.js';
+import { settings } from './settings.js';
+import { $, $$, defineScreen, el, screenNow, show, visitor } from './util.js';
 
 const step = (by) => () => {
   const buttons = $$('#title button');
@@ -15,21 +16,84 @@ const step = (by) => () => {
 };
 defineScreen('title', {
   enter: showStills,
+  leave: () => cancelAnimationFrame(strip.frame),
   keys: { arrowdown: step(1), arrowright: step(1), arrowup: step(-1), arrowleft: step(-1), enter: () => $('#start').click() },
 });
 $('#guide').onclick = () => $('#help').showModal();
 
-/** Stills from the player's own packs drift across the title screen. */
+// ---- Stills from the player's own packs drift across the title screen ----
+// They can be dragged, and flung. Then they ease back to drifting.
+
+const LAP = 61; // seconds for the stills to go round once on their own
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const strip = { x: 0, speed: 0, width: 0, frame: 0, last: 0, held: null };
+
 async function showStills() {
   await refreshPacks();
-  if ($('.drift')) return;
-  const stills = [];
-  for (const src of someStills(28)) {
-    if (stills.length < 16 && (await measure(src)) > 35) stills.push(src); // many clips start on a black frame
+  if (!$('.drift')) {
+    const stills = [];
+    for (const src of someStills(28)) {
+      if (stills.length < 16 && (await measure(src)) > 35) stills.push(src); // many clips start on a black frame
+    }
+    if (stills.length < 4 || $('.drift')) return;
+    const group = () => el('div', { className: 'stills' }, ...stills.map((src) => el('img', { src, alt: '', draggable: false })));
+    const track = el('div', { className: 'track' }, group(), group()); // twice, so the loop has no seam
+    const drift = el('div', { className: 'drift', ariaHidden: 'true' }, track);
+    $('#title').append(drift);
+    new ResizeObserver(() => (strip.width = track.firstChild.offsetWidth)).observe(track.firstChild);
+    holdable(drift);
   }
-  if (stills.length < 4 || $('.drift')) return;
-  const group = () => el('div', {}, ...stills.map((src) => el('img', { src, alt: '' })));
-  $('#title').append(el('div', { className: 'drift', ariaHidden: 'true' }, group(), group())); // twice, so the loop has no seam
+  if (screenNow() !== 'title') return;
+  cancelAnimationFrame(strip.frame);
+  strip.last = performance.now();
+  strip.frame = requestAnimationFrame(moveStrip);
+}
+
+/** How fast the stills drift by themselves. Still when motion is turned off. */
+const cruise = () => (!settings.motion || calm.matches || !strip.width ? 0 : -strip.width / LAP);
+
+function moveStrip(now) {
+  const dt = Math.min(0.1, (now - strip.last) / 1000);
+  strip.last = now;
+  if (!strip.held) {
+    // A fling slows down to the usual drift, a little more each frame.
+    strip.speed = cruise() + (strip.speed - cruise()) * Math.exp(-dt * 2.2);
+    strip.x += strip.speed * dt;
+  }
+  if (strip.width) strip.x = (((strip.x % strip.width) - strip.width) % strip.width) || 0; // keeps it between -width and 0
+  $('.drift .track').style.translate = `${strip.x}px`;
+  strip.frame = requestAnimationFrame(moveStrip);
+}
+
+function holdable(drift) {
+  drift.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    drift.setPointerCapture(event.pointerId);
+    drift.classList.add('held');
+    strip.held = { id: event.pointerId, x: event.clientX, at: event.timeStamp, speed: 0 };
+  });
+  drift.addEventListener('pointermove', (event) => {
+    const held = strip.held;
+    if (held?.id !== event.pointerId) return;
+    const moved = event.clientX - held.x;
+    const dt = Math.max(1, event.timeStamp - held.at) / 1000;
+    strip.x += moved;
+    // Smoothed, so one jittery event doesn't decide the fling.
+    held.speed = held.speed * 0.6 + (moved / dt) * 0.4;
+    held.x = event.clientX;
+    held.at = event.timeStamp;
+  });
+  const letGo = (event) => {
+    const held = strip.held;
+    if (held?.id !== event.pointerId) return;
+    strip.held = null;
+    drift.classList.remove('held');
+    // Holding still before letting go means no fling.
+    const fresh = event.timeStamp - held.at < 80;
+    strip.speed = calm.matches || !fresh ? cruise() : Math.max(-4000, Math.min(4000, held.speed));
+  };
+  drift.addEventListener('pointerup', letGo);
+  drift.addEventListener('pointercancel', letGo);
 }
 
 document.addEventListener('click', (event) => {

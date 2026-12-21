@@ -83,6 +83,18 @@ button:not(.star, .get, .flat):disabled {
   border-color: var(--accent);
 }
 
+/* With background motion turned off in Settings, the slow rings behind screens stop where they are. */
+.still :is(.wall, :is(#cast, #host, #guest, #room, #multi)):before,
+.still #booth:after {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.wall, :is(#cast, #host, #guest, #room, #multi)):before,
+  #booth:after {
+    animation-play-state: paused;
+  }
+}
+
 /* Screens fade in. Pop-ups ease in and out. */
 main:not([hidden]) {
   animation: arrive 0.22s ease-out;

@@ -91,6 +91,7 @@
 }
 
 /* Stills from the player's own packs float past */
+/* They drift by themselves, and can be dragged. app.js moves them. */
 .drift {
   position: absolute;
   top: 61%;
@@ -98,17 +99,32 @@
   width: 100%;
   display: flex;
   align-items: center;
-  pointer-events: none;
   perspective: 800px;
   mask-image: linear-gradient(90deg, transparent, #0009 18%, #000b 70%, transparent);
   transform: rotate(-2deg);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
 }
-.drift div {
+.drift.held {
+  cursor: grabbing;
+}
+.drift .track,
+.drift .stills {
   display: flex;
-  gap: 1.8vw;
   flex: none;
+}
+.drift .track {
+  will-change: translate;
+}
+.drift .stills {
+  gap: 1.8vw;
   padding-right: 1.8vw;
-  animation: pass 61s linear infinite;
+}
+/* Above the stills, which reach up underneath them on short windows */
+.lockup,
+.shortcuts {
+  z-index: 1;
 }
 .drift img {
   width: min(11vw, 19vh);
@@ -119,11 +135,6 @@
   box-shadow: 0 4px 6px #28558b27;
   transform: perspective(580px) rotateY(-19deg) rotateX(8deg);
   border: 2px solid white;
-}
-@keyframes pass {
-  to {
-    translate: -100%;
-  }
 }
 @media (max-aspect-ratio: 1/1) {
   #title:before {
