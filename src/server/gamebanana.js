@@ -237,6 +237,25 @@ export class GameBanana {
     this.next();
   }
 
+  /**
+   * Downloads a pack and waits for it, for a lobby that needs it now.
+   * `report(received, size)` follows along. Resolves with the new pack folders.
+   */
+  async fetchAndWait(id, name, report) {
+    this.download(id, name);
+    for (;;) {
+      const job = this.jobs.get(Number(id));
+      if (!job || job.state === 'cancelled') throw new HttpError(409, 'The download was cancelled.');
+      report?.(job.received, job.size);
+      if (job.state === 'done') {
+        this.jobs.delete(job.id);
+        return job.dirs;
+      }
+      if (job.state === 'failed') throw new HttpError(502, job.error);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+
   cancel(id) {
     const job = this.jobs.get(Number(id));
     if (!job) return;
@@ -318,7 +337,8 @@ export class GameBanana {
         error.forPlayer = true;
         throw error;
       });
-      return added;
+      job.dirs = added.map((p) => p.dir);
+      return added.map((p) => p.title);
     } finally {
       await fs.rm(file, { force: true });
     }

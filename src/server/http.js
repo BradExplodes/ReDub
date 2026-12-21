@@ -92,11 +92,11 @@ export async function receiveFile(req, file, max) {
   await pipeline(req, limit, createWriteStream(file));
 }
 
-export async function readJson(req) {
+export async function readJson(req, max = 10000) {
   let text = '';
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 10000) throw new HttpError(413, 'Too large');
+    if (text.length > max) throw new HttpError(413, 'Too large');
   }
   try {
     return JSON.parse(text) ?? {};

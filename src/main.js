@@ -34,7 +34,7 @@ async function start() {
     const errors = [];
     for (const source of paths) {
       try {
-        added.push(...(await importPack(source, library)));
+        added.push(...(await importPack(source, library)).map((p) => p.title));
       } catch (error) {
         errors.push(`${path.basename(source)}: ${error.message}`);
       }

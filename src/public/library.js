@@ -13,13 +13,19 @@ let top = 0; // scroll position, kept for when you come back
 let importing = []; // names shown as "Adding…"
 let fresh = new Set(); // ids added since the app opened
 let purpose = {};
+let friends = []; // packs that friends in a lobby share with the host
+let borrowing = null; // one of them on its way here
 
 const voices = (p) => new Set(p.lines.flatMap((l) => l.characters)).size;
 const fileUrl = (p, file) => `/packs/${p.id}/files/${encodeURIComponent(file)}`;
 
-/** `choose(pack)` runs when one is picked. Multiplayer reuses this screen with its own title and back button. */
-export function openLibrary({ choose, back, title = 'Packs', backLabel = 'Menu', favourites }) {
+/**
+ * `choose(pack)` runs when one is picked. Multiplayer reuses this screen with its own title and back button,
+ * and with `friends`: the packs other players share, as lists from /party/shelves.
+ */
+export function openLibrary({ choose, back, title = 'Packs', backLabel = 'Menu', favourites, friends: shared = [] }) {
   purpose = { choose, back };
+  friends = flatten(shared);
   $('#libraryTitle').textContent = title;
   $('#library .back span').textContent = backLabel;
   if (favourites !== undefined && favourites !== onlyStars) {
@@ -59,6 +65,20 @@ export function returnToLibrary() {
   show('library');
   $('#scroll').scrollTop = top;
   render();
+}
+
+const flatten = (shelves) => shelves.flatMap(({ player, packs: list }) => list.map((p) => ({ ...p, key: `${player.id}:${p.id}`, friend: player })));
+
+/** Friends' packs change as they join, leave or turn sharing off. */
+export function setFriendPacks(shelves) {
+  friends = flatten(shelves);
+  if (screenNow() === 'library') render();
+}
+
+/** Shows how a friend's pack is getting here. `borrow` is null, or the lobby's state.borrow. */
+export function setBorrowing(borrow) {
+  borrowing = borrow;
+  for (const { node, pack } of cards.values()) if (pack.friend && node.isConnected) paintFriend(node, pack);
 }
 
 /** Stills for the title screen, spread across different packs. */
@@ -122,11 +142,76 @@ function adding(name) {
 // Cards are kept, so their pictures don't have to load again and they can glide to a new place.
 const cards = new Map();
 function cardFor(p) {
+  const id = p.friend ? `friend ${p.key}` : p.id;
   const about = JSON.stringify(p) + fresh.has(p.id);
-  let kept = cards.get(p.id);
-  if (kept?.about !== about) cards.set(p.id, (kept = { about, node: card(p) }));
-  star(kept.node.querySelector('.star'), p);
+  let kept = cards.get(id);
+  if (kept?.about !== about) cards.set(id, (kept = { about, node: p.friend ? friendCard(p) : card(p), pack: p }));
+  if (p.friend) paintFriend(kept.node, p);
+  else star(kept.node.querySelector('.star'), p);
   return kept.node;
+}
+
+// ---- Packs a friend shares ----
+
+const borrowingThis = (p) => borrowing?.from === p.friend.id && borrowing.id === p.id;
+const busy = () => ['asking', 'sending', 'adding'].includes(borrowing?.state);
+
+function friendCard(p) {
+  const blank = () => el('span', { className: 'blank' });
+  const picture = p.thumb ? el('img', { src: p.thumb, alt: '' }) : blank();
+  const open = el(
+    'button',
+    {
+      className: 'open',
+      title: `${p.title}\nShared by ${p.friend.name}`,
+      onclick() {
+        if (busy() && !borrowingThis(p)) toast(`Still getting “${borrowing.title}”`);
+        else if (!busy()) {
+          sfx('open');
+          purpose.choose(p);
+        }
+      },
+    },
+    el('span', { className: 'shot' }, picture, el('span', { className: 'bar' }, el('i'))),
+    el('strong', { textContent: p.title }),
+    el('small'),
+    el('em', { textContent: p.friend.name }),
+  );
+  open.querySelector('em').style.setProperty('--who', p.friend.colour);
+  return el('article', { className: 'online friend' }, open);
+}
+
+function paintFriend(node, p) {
+  const b = borrowingThis(p) ? borrowing : null;
+  node.dataset.state = { asking: 'waiting', sending: 'downloading', adding: 'adding', failed: 'failed' }[b?.state] ?? '';
+  const share = b?.state === 'adding' ? 1 : b?.total ? b.received / b.total : 0;
+  node.querySelector('.bar i').style.width = `${Math.round(share * 100)}%`;
+  const name = p.friend.name;
+  const words = !b
+    ? `${plural(p.voices, 'voice')} · ${plural(p.lines, 'line')}`
+    : {
+        asking: `Asking ${name}’s ReDub…`,
+        sending: b.via === 'gamebanana' ? `Downloading: ${Math.round(share * 100)}%` : `Getting it from ${name}: ${Math.round(share * 100)}%`,
+        adding: 'Adding it to your packs…',
+        failed: 'Couldn’t get it',
+        done: 'Got it',
+      }[b.state];
+  const small = node.querySelector('small');
+  if (small.textContent !== words) small.textContent = words;
+}
+
+/** Friends' packs the host doesn't have already. */
+function friendsToShow(words) {
+  if (onlyStars) return [];
+  const have = new Set(packs.flatMap((p) => [`${p.title.toLowerCase()} ${p.lines.length}`, p.origin && `gb ${p.origin.gamebanana}`]));
+  const seen = new Set();
+  return friends.filter((f) => {
+    const keys = [`${f.title.toLowerCase()} ${f.lines}`, f.gamebanana && `gb ${f.gamebanana}`].filter(Boolean);
+    if (keys.some((k) => have.has(k) || seen.has(k))) return false;
+    keys.forEach((k) => seen.add(k));
+    const text = [f.title, f.friend.name, ...f.characters].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
 }
 
 function render({ toTop = false } = {}) {
@@ -136,12 +221,14 @@ function render({ toTop = false } = {}) {
     const text = [p.title, ...p.authors, ...p.lines.flatMap((l) => l.characters)].join(' ').toLowerCase();
     return words.every((word) => text.includes(word));
   });
+  list.push(...friendsToShow(words));
   const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true });
-  list.sort([(a, b) => b.added - a.added || byTitle(a, b), byTitle, (a, b) => b.lines.length - a.lines.length][$('#order').selectedIndex]);
+  const lineCount = (p) => (p.friend ? p.lines : p.lines.length);
+  list.sort([(a, b) => b.added - a.added || byTitle(a, b), byTitle, (a, b) => lineCount(b) - lineCount(a)][$('#order').selectedIndex]);
 
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
   page = Math.max(0, Math.min(page, pages - 1));
-  const empty = loaded && !packs.length && !importing.length;
+  const empty = loaded && !packs.length && !importing.length && !friends.length;
   $('#count').textContent = loaded ? list.length : '';
   $('#page').textContent = `${page + 1} / ${pages}`;
   $('#prevPage').disabled = !page;

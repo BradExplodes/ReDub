@@ -50,6 +50,11 @@ One person hosts. Choose **Multiplayer**, then **Create lobby**, and send friend
 They can open it in a browser with nothing to install, or type the code into ReDub.
 Only the host needs the pack.
 
+Friends who joined from ReDub share their packs with the host, shown with their name on them.
+When the host picks one, the friend's ReDub sends it over (or the host downloads it from
+GameBanana, if that's where it came from) and it stays in the host's packs. Friends can turn
+off **Share my packs with the host** in the lobby.
+
 - The host assigns the characters. Friends can share one, and **Everyone** has the whole lobby
   record every line together.
 - Characters are recorded one at a time, in the order they first appear. The host can choose
@@ -107,6 +112,7 @@ Each line's `.txt` looks like this. Timestamps are in seconds, and a line can ha
 | `npm run test:party` | A three-player game |
 | `npm run test:lobby` | An 8-player game with people joining late and dropping out |
 | `npm run test:browse` | Finds and downloads a pack, from a stand-in for GameBanana |
+| `npm run test:share` | A friend shares a pack with the host, who plays it |
 
 All but the first need a pack in `example_dub_packs`, and the multiplayer ones use Microsoft Edge.
 No test goes online, except `test:party -- --link`.

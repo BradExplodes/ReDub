@@ -794,3 +794,25 @@ article {
     order: 2;
   }
 }
+
+/* A friend's pack is tagged with their name, in their colour. */
+.friend .open {
+  position: relative;
+}
+.friend em {
+  position: absolute;
+  top: 0.55em;
+  left: 0.55em;
+  max-width: calc(100% - 1.1em);
+  padding: 0.15em 0.6em;
+  border-radius: 999px;
+  background: var(--who, #2b7de9);
+  color: #fff;
+  font-style: normal;
+  font-size: 0.78em;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 4px #0b2a4459;
+}

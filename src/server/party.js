@@ -1,18 +1,20 @@
 // Multiplayer networking. The page always talks to its own server at /party/...
 // When you host, that is answered here. When you join, it's passed on to the host's computer.
 // Friends reach the host through a second server that only offers the lobby, never the library.
+import { randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PROTOCOL } from '../public/protocol.js';
 import { HttpError, TYPES, answer, download, pathParts, readJson, receiveFile, sendFile, sendJson, sendPage } from './http.js';
 import { Lobby } from './lobby.js';
 import { encodeSound, muxExport } from './media.js';
-import { packFiles, publicPack } from './packs.js';
+import { importPack, packFiles, publicPack, readPack } from './packs.js';
 import { openTunnel } from './tunnel.js';
 
 const DIRECT_PORT = 47614;
@@ -22,6 +24,13 @@ const GRACE = 30000; // time to come back after losing connection in the lobby
 const TOKEN = 'x-redub-player';
 const VERSIONS = 'You and the host have different versions of ReDub. Update both to play together.';
 const HOST_LEFT = 'The host closed the lobby.';
+// Friends can share their packs with the host. They're sent in pieces, because links limit each upload.
+const PIECE = 16 * 1024 ** 2;
+const MAX_LENT = 4 * 1024 ** 3;
+const MAX_LENT_FILES = 3000;
+const MAX_SHELF = 4 * 1024 ** 2;
+const LENT_IDLE = 60000; // a friend who sends nothing for this long has stopped
+const fileName = (name) => typeof name === 'string' && /^[^<>:"/\\|?*\x00-\x1f]{1,200}$/.test(name) && !/^\.\.?$/.test(name);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function send(ws, message) {
@@ -54,9 +63,15 @@ function ownAddresses() {
 }
 
 export class Party {
-  /** Tests pass their own `tunnel`, so they don't need the internet. */
-  constructor({ videos, getPack, dir, toolsDir, tunnel = openTunnel }) {
-    Object.assign(this, { videos, getPack, dir, toolsDir, tunnel });
+  /**
+   * Tests pass their own `tunnel`, so they don't need the internet.
+   * `library`, `refresh` and `gamebanana` let a host keep packs that friends share.
+   */
+  constructor({ videos, getPack, dir, toolsDir, tunnel = openTunnel, library, refresh = async () => {}, gamebanana }) {
+    Object.assign(this, { videos, getPack, dir, toolsDir, tunnel, library, refresh, gamebanana });
+    this.shelves = new Map(); // player id -> the packs they share
+    this.shelfStamp = 0; // changes whenever a shelf does
+    this.borrow = null; // a pack on its way from a friend
     this.sockets = new Map(); // player id -> socket
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
     setInterval(() => this.#checkSockets(), 15000).unref();
@@ -68,6 +83,8 @@ export class Party {
     await this.close();
     this.lobby = new Lobby(() => this.#changed());
     this.lobby.sameTime = Boolean(sameTime);
+    this.shelves = new Map();
+    this.borrow = null;
     await this.#openDoor(direct ? 'direct' : 'link');
   }
 
@@ -124,6 +141,9 @@ export class Party {
     this.lobby = null;
     this.server = null;
     this.sockets = new Map();
+    this.shelves = new Map();
+    this.borrow?.fail?.(new Error(''));
+    this.borrow = null;
     // The link stays open until everyone has heard the goodbye, or has had long enough to.
     const heard = [...sockets.values()].map((ws) => {
       const gone = new Promise((resolve) => ws.once('close', resolve));
@@ -144,6 +164,7 @@ export class Party {
   async #choosePack(id) {
     const { lobby } = this;
     const pack = this.getPack(id);
+    if (this.borrow && !['done', 'failed'].includes(this.borrow.state)) this.#failBorrow('The host chose another pack.');
     lobby.choosePack(pack);
     const key = lobby.packKey;
     // Once for this computer, then a smaller copy so friends aren't waiting on the host's upload speed.
@@ -174,7 +195,8 @@ export class Party {
     this.pending = null;
     if (!this.lobby) return;
     const state = this.lobby.state();
-    for (const p of this.lobby.players) this.#tell(p, { type: 'state', you: p.id, link: this.link, ...state });
+    const borrow = this.borrow && (({ key, from, id, title, state: stage, received, total, error, via }) => ({ key, from, id, title, state: stage, received, total, error, via }))(this.borrow);
+    for (const p of this.lobby.players) this.#tell(p, { type: 'state', you: p.id, link: this.link, borrow, shelves: this.shelfStamp, ...state });
   }
 
   #tell(player, message) {
@@ -197,6 +219,7 @@ export class Party {
       if (!player || this.lobby !== lobby || this.sockets.get(player.id) !== ws) return;
       this.sockets.delete(player.id);
       if (!lobby.players.includes(player)) return;
+      if (this.borrow?.from === player.id && this.borrow.via === 'friend') this.#failBorrow(`${player.name} lost connection.`);
       lobby.disconnect(player);
       setTimeout(() => {
         if (this.lobby !== lobby || player.connected) return;
@@ -241,6 +264,7 @@ export class Party {
         return;
       }
       lobby.leave(player);
+      this.#dropShelf(player.id);
       this.sockets.get(player.id)?.close();
     } else if (type === 'cue' && player === lobby.leader && ['listen', 'record'].includes(message.mode)) {
       const lead = Math.min(5, Math.max(0, Number(message.lead) || 0));
@@ -259,10 +283,15 @@ export class Party {
       this.#tell(other, { type: 'closed', reason: 'The host removed you from the lobby.' });
       this.sockets.get(other.id)?.close();
       lobby.leave(other);
+      this.#dropShelf(other.id);
     } else if (type === 'link' && player.host) {
       this.#openDoor(message.direct ? 'direct' : 'link');
     } else if (type === 'pack' && player.host && lobby.phase === 'lobby') {
       this.#choosePack(message.id).catch((error) => this.#tell(player, { type: 'problem', message: error.message }));
+    } else if (type === 'borrow' && player.host && lobby.phase === 'lobby') {
+      this.#borrowPack(String(message.player), String(message.id)).catch((error) => error.message && this.#tell(player, { type: 'problem', message: error.message }));
+    } else if (type === 'lendFailed' && this.borrow?.from === player.id && this.borrow.key === message.key) {
+      this.#failBorrow(String(message.message || `${player.name} couldn’t send it.`).slice(0, 200));
     } else {
       lobby.act(player, message);
     }
@@ -285,12 +314,15 @@ export class Party {
     return sendPage(req, res, parts, { visitor: true });
   }
 
-  async #handleLobby(req, res, [area, id]) {
+  async #handleLobby(req, res, [area, id, file]) {
     const { lobby } = this;
     if (!lobby) throw new HttpError(404, 'That lobby has closed.');
     if (req.method === 'POST') {
-      if (area !== 'takes') throw new HttpError(404, 'Not found');
-      return this.#receiveTake(req, res, Number(id));
+      if (area === 'takes') return this.#receiveTake(req, res, Number(id));
+      if (area === 'shelf') return this.#receiveShelf(req, res);
+      if (area === 'lent') return this.#receiveLent(req, res, id, file);
+      if (area === 'lent-done') return this.#lentDone(req, res, id);
+      throw new HttpError(404, 'Not found');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
     if (area === 'hello') {
@@ -334,7 +366,9 @@ export class Party {
   /** Requests from this computer's own page. */
   async handleLocal(req, res, parts) {
     const [area, id, player] = parts;
+    if (area === 'shelves' && this.lobby && req.method === 'GET') return sendJson(res, this.library ? this.#shelfList() : []);
     if (req.method === 'POST') {
+      if (area === 'lend' && this.remote) return sendJson(res, await this.#lend(req));
       if (area === 'host') {
         await this.host(await readJson(req));
         return sendJson(res, { ok: true });
@@ -370,6 +404,221 @@ export class Party {
     return { ok: true };
   }
 
+  // ---- Packs that friends share ----
+
+  #playerFor(req) {
+    const token = req.headers[TOKEN];
+    const player = token && this.lobby.players.find((p) => p.token === token);
+    if (!player) throw new HttpError(403, 'You’re not in this lobby.');
+    return player;
+  }
+
+  /** A friend's list of packs, with a small picture of each. Only the host's page sees it. */
+  async #receiveShelf(req, res) {
+    const player = this.#playerFor(req);
+    if (player.host) throw new HttpError(409, 'The host’s packs are already here.');
+    const list = await readJson(req, MAX_SHELF);
+    const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+    const count = (v) => (Number.isInteger(v) && v >= 0 ? Math.min(v, 1e6) : 0);
+    const shelf = (Array.isArray(list.packs) ? list.packs : []).slice(0, 2000).flatMap((p) => {
+      if (!p || typeof p.id !== 'string' || !/^[a-f0-9]{1,40}$/.test(p.id)) return [];
+      return [
+        {
+          id: p.id,
+          title: text(p.title, 200) || 'Untitled',
+          lines: count(p.lines),
+          voices: count(p.voices),
+          added: Number(p.added) || 0,
+          characters: (Array.isArray(p.characters) ? p.characters : []).slice(0, 60).map((c) => text(c, 60)),
+          gamebanana: Number.isInteger(p.gamebanana) && p.gamebanana > 0 ? p.gamebanana : null,
+          // Pictures are drawn by the page, never fetched, so only small JPEGs are kept.
+          thumb: typeof p.thumb === 'string' && p.thumb.startsWith('data:image/jpeg;base64,') && p.thumb.length < 80000 ? p.thumb : null,
+        },
+      ];
+    });
+    if (shelf.length) this.shelves.set(player.id, shelf);
+    else this.shelves.delete(player.id);
+    this.shelfStamp++;
+    this.#changed();
+    return sendJson(res, { ok: true });
+  }
+
+  #dropShelf(id) {
+    if (!this.shelves.delete(id)) return;
+    this.shelfStamp++;
+    this.#changed();
+  }
+
+  #shelfList() {
+    const here = this.lobby.players.filter((p) => !p.host && this.shelves.has(p.id));
+    return here.map((p) => ({ player: { id: p.id, name: p.name, colour: p.colour }, packs: this.shelves.get(p.id) }));
+  }
+
+  /** Gets a friend's pack into the host's library, then plays it. */
+  async #borrowPack(owner, id) {
+    const { lobby } = this;
+    if (!this.library) throw new HttpError(409, 'Packs can’t be shared in this lobby.');
+    const from = lobby.players.find((p) => p.id === owner && !p.host && p.connected);
+    const entry = this.shelves.get(owner)?.find((e) => e.id === id);
+    if (!from || !entry) throw new HttpError(404, 'That pack isn’t shared any more.');
+    if (this.borrow && !['done', 'failed'].includes(this.borrow.state)) throw new HttpError(409, `Still getting “${this.borrow.title}”.`);
+    const borrow = { key: randomUUID(), from: owner, id, title: entry.title, state: 'asking', received: 0, total: 0, error: null, via: 'friend' };
+    this.borrow = borrow;
+    this.#changed();
+    const still = () => this.lobby === lobby && this.borrow === borrow;
+    try {
+      let dirs = null;
+      // A pack from GameBanana comes quicker from there than from a friend's home connection.
+      if (entry.gamebanana && this.gamebanana) {
+        borrow.via = 'gamebanana';
+        borrow.state = 'sending';
+        dirs = await this.gamebanana
+          .fetchAndWait(entry.gamebanana, entry.title, (received, total) => {
+            Object.assign(borrow, { received, total });
+            this.#changed();
+          })
+          .catch(() => null);
+        if (!still()) return;
+        Object.assign(borrow, { via: 'friend', state: 'asking', received: 0, total: 0 });
+      }
+      if (!dirs) {
+        borrow.dir = path.join(this.dir, `lent-${borrow.key}`);
+        await fs.mkdir(borrow.dir, { recursive: true });
+        dirs = await new Promise((resolve, reject) => {
+          Object.assign(borrow, { finish: resolve, fail: reject, files: 0 });
+          this.#idle(borrow);
+          this.#tell(from, { type: 'lend', id, key: borrow.key });
+          this.#changed();
+        });
+      }
+      if (!still()) return;
+      await this.refresh();
+      const pack = await readPack(dirs[0]);
+      borrow.state = 'done';
+      this.#changed();
+      await this.#choosePack(pack.id);
+    } catch (error) {
+      if (still()) this.#failBorrow(error.message || 'The pack couldn’t be added.');
+    } finally {
+      clearTimeout(borrow.timer);
+      if (borrow.dir) await fs.rm(borrow.dir, { recursive: true, force: true });
+    }
+  }
+
+  /** Gives up on a friend who has gone quiet. */
+  #idle(borrow) {
+    clearTimeout(borrow.timer);
+    borrow.timer = setTimeout(() => this.borrow === borrow && this.#failBorrow(`${this.lobby?.players.find((p) => p.id === borrow.from)?.name ?? 'They'} stopped sending it.`), LENT_IDLE);
+    borrow.timer.unref?.();
+  }
+
+  #failBorrow(message) {
+    const borrow = this.borrow;
+    if (!borrow || ['done', 'failed'].includes(borrow.state)) return;
+    clearTimeout(borrow.timer);
+    Object.assign(borrow, { state: 'failed', error: message });
+    borrow.fail?.(new Error(message));
+    this.#changed();
+  }
+
+  #lentTo(req, key) {
+    const player = this.#playerFor(req);
+    const borrow = this.borrow;
+    if (!borrow || borrow.key !== key || borrow.from !== player.id || borrow.via !== 'friend' || !['asking', 'sending'].includes(borrow.state)) {
+      throw new HttpError(409, 'The host isn’t waiting for that pack any more.');
+    }
+    return borrow;
+  }
+
+  /** One piece of one file of a pack a friend is sending. */
+  async #receiveLent(req, res, key, name) {
+    const borrow = this.#lentTo(req, key);
+    if (!fileName(name)) throw new HttpError(400, 'Bad file name');
+    const offset = Number(req.headers['x-redub-offset']) || 0;
+    const file = path.join(borrow.dir, name);
+    const had = (await fs.stat(file).catch(() => null))?.size ?? 0;
+    if (offset === 0 && !had && ++borrow.files > MAX_LENT_FILES) throw new HttpError(413, 'That pack has too many files.');
+    if (offset !== 0 && offset !== had) throw new HttpError(409, 'A piece went missing.');
+    borrow.state = 'sending';
+    borrow.total = Math.min(MAX_LENT, Math.max(0, Number(req.headers['x-redub-total']) || 0));
+    const before = borrow.received;
+    const count = new Transform({
+      transform: (chunk, _, done) => {
+        borrow.received += chunk.length;
+        this.#idle(borrow);
+        this.#changed();
+        done(borrow.received > MAX_LENT ? new HttpError(413, 'That pack is too large.') : null, chunk);
+      },
+    });
+    try {
+      await pipeline(req, count, createWriteStream(file, { flags: offset ? 'a' : 'w' }));
+    } catch (error) {
+      // The piece is sent again from the start, so what arrived of it is taken back off.
+      borrow.received = before;
+      await fs.truncate(file, offset).catch(() => {});
+      throw error;
+    }
+    return sendJson(res, { ok: true });
+  }
+
+  async #lentDone(req, res, key) {
+    const borrow = this.#lentTo(req, key);
+    borrow.state = 'adding';
+    clearTimeout(borrow.timer);
+    this.#changed();
+    try {
+      const pack = await readPack(borrow.dir);
+      if (!pack || pack.problem) throw new Error(pack?.problem ?? 'That isn’t a dub pack.');
+      const added = await importPack(borrow.dir, this.library, { name: borrow.title });
+      borrow.finish(added.map((p) => p.dir));
+    } catch (error) {
+      borrow.fail(error);
+    }
+    return sendJson(res, { ok: true });
+  }
+
+  /** The host asked for one of this player's packs. Sends it, in pieces, straight to the host. */
+  async #lend(req) {
+    const { id, key } = await readJson(req);
+    const token = req.headers[TOKEN];
+    if (!token || typeof key !== 'string') throw new HttpError(400, 'Bad request');
+    const pack = this.getPack(String(id));
+    const entries = (await fs.readdir(pack.dir, { withFileTypes: true })).filter((e) => e.isFile() && fileName(e.name));
+    const files = await Promise.all(entries.map(async (e) => ({ name: e.name, size: (await fs.stat(path.join(pack.dir, e.name))).size })));
+    const total = files.reduce((sum, f) => sum + f.size, 0);
+    if (total > MAX_LENT) throw new HttpError(413, 'That pack is too large to send.');
+    const post = async (url, headers, body) => {
+      for (let attempt = 0; ; attempt++) {
+        let response;
+        try {
+          response = await fetch(url, { method: 'POST', headers: { [TOKEN]: token, ...headers }, redirect: 'error', ...(body && { body: body(), duplex: 'half' }) });
+        } catch {
+          if (attempt === 4 || !this.remote) throw new HttpError(502, 'Lost the connection to the host.');
+          await wait(800 * 2 ** attempt);
+          continue;
+        }
+        if (response.ok) return;
+        const { error } = await response.json().catch(() => ({}));
+        // Busy or briefly unreachable is worth another try. Being told no is not.
+        if (response.status < 500 || attempt === 4) throw new HttpError(response.status, error ?? 'The host stopped taking the pack.');
+        await wait(800 * 2 ** attempt);
+      }
+    };
+    for (const { name, size } of files) {
+      const source = path.join(pack.dir, name);
+      for (let offset = 0; offset < size || offset === 0; offset += PIECE) {
+        const end = Math.min(size, offset + PIECE);
+        await post(
+          `${this.remote}/party/lent/${encodeURIComponent(key)}/${encodeURIComponent(name)}`,
+          { 'x-redub-offset': String(offset), 'x-redub-total': String(total) },
+          end > offset ? () => Readable.toWeb(createReadStream(source, { start: offset, end: end - 1 })) : () => new Uint8Array(0),
+        );
+      }
+    }
+    await post(`${this.remote}/party/lent-done/${encodeURIComponent(key)}`, {});
+    return { ok: true };
+  }
+
   // ---- Playing in someone else's lobby ----
 
   async #join(invite) {
@@ -390,7 +639,7 @@ export class Party {
 
   async #passOn(req, res, parts) {
     const [area, file] = parts;
-    if (!['pack', 'files', 'video', 'sound', 'film', 'takes', 'hello'].includes(area)) throw new HttpError(404, 'Not found');
+    if (!['pack', 'files', 'video', 'sound', 'film', 'takes', 'hello', 'shelf'].includes(area)) throw new HttpError(404, 'Not found');
     const response = await fetch(`${this.remote}/party/${parts.map(encodeURIComponent).join('/')}`, {
       method: req.method,
       headers: {

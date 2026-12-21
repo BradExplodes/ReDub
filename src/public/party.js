@@ -4,7 +4,7 @@ import { audioContext, buildMix, loadBuffer, matchGain, renderWav, toWav } from 
 import { boothBusy, boothIndex, followCue, followCut, goTo, openBooth, refreshBooth } from './booth.js';
 import { ALL, playerLines, records, voices } from './casting.js';
 import { fillTiles } from './cast.js';
-import { openLibrary } from './library.js';
+import { openLibrary, packsArrived, setBorrowing, setFriendPacks } from './library.js';
 import { loadBacking, loadLines, makePack, portrait, prepareVideo } from './pack.js';
 import { followFilm, makingProgress, openMaking, openPremiere } from './premiere.js';
 import { PROTOCOL } from './protocol.js';
@@ -28,6 +28,10 @@ let videoUrl = '';
 let place = 'room'; // where the host is while setting up: room, library or host
 let brush = ''; // the player (or ALL) the host is handing characters to
 let lag = 0.05; // seconds for a message from the host to arrive
+let shelfSent = false; // this player's packs have been offered to the host since connecting
+let shelfSeen = -1; // the host's last look at friends' packs
+let friendPacks = [];
+let borrowSeen = ''; // the last pack from a friend that finished, one way or the other
 
 export const inParty = () => active;
 const isHost = () => Boolean(me?.host);
@@ -61,6 +65,7 @@ function connect() {
       } else if (message.type === 'welcome') {
         socket = ws;
         token = message.token;
+        shelfSent = false;
         if (visitor) sessionStorage.setItem('token', token);
         resolve();
       } else if (message.type === 'closed') {
@@ -139,6 +144,9 @@ function leaveParty(reason) {
   if (videoUrl.startsWith('blob:')) URL.revokeObjectURL(videoUrl);
   state = me = pack = null;
   packKey = 0;
+  friendPacks = [];
+  shelfSeen = -1;
+  setBorrowing(null);
   videoUrl = '';
   token = '';
   place = 'room';
@@ -168,6 +176,7 @@ function receive(message) {
   const { type } = message;
   if (type === 'state') update(message);
   else if (type === 'problem') toast(message.message);
+  else if (type === 'lend') lend(message);
   else if (type === 'cue') {
     if (session?.role === 'follow') $('#card').hidden = true;
     followCue(message.mode, message.lead);
@@ -183,6 +192,8 @@ function update(next) {
   state = next;
   me = player(state.you);
   cast = new Map(state.cast);
+  if (!shelfSent && !isHost() && !visitor) offerPacks();
+  if (isHost()) followBorrow();
   if (state.pack && state.pack.key !== packKey) loadPack();
   videoReady?.();
   if (state.phase === 'lobby') {
@@ -355,6 +366,16 @@ function paintLobby() {
   if (pack) paintWalls();
 }
 
+/** What a guest sees while the host is getting a friend's pack. */
+function borrowText() {
+  const b = state.borrow;
+  if (!b || ['done', 'failed'].includes(b.state)) return null;
+  const percent = b.total ? `: ${Math.floor((b.received / b.total) * 100)}%` : '…';
+  if (b.from === me.id && b.via !== 'gamebanana') return `Sending “${b.title}” to ${hostName()}${percent}`;
+  const from = b.via === 'gamebanana' ? 'GameBanana' : (player(b.from)?.name ?? 'a friend');
+  return `${hostName()} is getting “${b.title}” from ${from}${b.state === 'adding' ? '' : percent}`;
+}
+
 function paintRoom() {
   const { link } = state;
   $('#room').classList.toggle('guest', !isHost());
@@ -365,7 +386,7 @@ function paintRoom() {
   });
   const n = state.players.length;
   $('#roomStatus').textContent = n === 1 ? 'Waiting for friends to join' : plural(n, 'player');
-  $('#room .waiting span').textContent = `Waiting for ${hostName()} to choose a pack`;
+  $('#room .waiting span').textContent = borrowText() ?? `Waiting for ${hostName()} to choose a pack`;
 
   const open = link.status === 'open';
   const failed = link.status === 'failed';
@@ -423,13 +444,116 @@ function choosePack() {
       place = 'room';
       paintLobby();
     },
+    friends: friendPacks,
     choose(p) {
+      // A friend's pack comes here first. The host moves on once it has arrived.
+      if (p.friend) return send({ type: 'borrow', player: p.friend.id, id: p.id });
       place = 'host';
       if (state.pack?.id !== p.id) send({ type: 'pack', id: p.id });
       else if (pack) paintLobby();
       else loadPack();
     },
   });
+}
+
+// ---- Sharing packs with the host ----
+
+const thumbs = new Map(); // pack id -> a small picture, drawn once
+
+/** A small JPEG of a pack's picture, so the host can see it without reaching this computer. */
+async function thumbOf(p) {
+  if (thumbs.has(p.id)) return thumbs.get(p.id);
+  const file = p.icon ?? p.lines.find((l) => l.image)?.image;
+  let thumb = null;
+  if (file) {
+    try {
+      const image = new Image();
+      image.src = `/packs/${p.id}/files/${encodeURIComponent(file)}`;
+      await image.decode();
+      const canvas = el('canvas', { width: 256, height: 144 });
+      const context = canvas.getContext('2d');
+      const scale = Math.min(256 / image.width, 144 / image.height);
+      context.fillStyle = '#101a26';
+      context.fillRect(0, 0, 256, 144);
+      context.drawImage(image, (256 - image.width * scale) / 2, (144 - image.height * scale) / 2, image.width * scale, image.height * scale);
+      thumb = canvas.toDataURL('image/jpeg', 0.72);
+    } catch {
+      // No picture, then.
+    }
+  }
+  thumbs.set(p.id, thumb);
+  return thumb;
+}
+
+/** Tells the host which packs this player has, or that they've stopped sharing. */
+async function offerPacks() {
+  shelfSent = true;
+  let list = [];
+  if (settings.sharePacks) {
+    try {
+      const own = (await getJson('/packs')).filter((p) => !p.problem);
+      list = await Promise.all(
+        own.map(async (p) => ({
+          id: p.id,
+          title: p.title,
+          lines: p.lines.length,
+          voices: new Set(p.lines.flatMap((l) => l.characters)).size,
+          characters: [...new Set(p.lines.flatMap((l) => l.characters))],
+          added: p.added,
+          gamebanana: p.origin?.gamebanana,
+          thumb: await thumbOf(p),
+        })),
+      );
+    } catch {
+      return;
+    }
+  }
+  // The host takes up to 4 MB of this, so pictures go first on a very big shelf.
+  list = list.slice(0, 2000);
+  const size = () => JSON.stringify({ packs: list }).length;
+  for (let end = list.length; end > 0 && size() > 3_500_000; end -= 50) list.slice(end - 50, end).forEach((p) => (p.thumb = null));
+  const body = JSON.stringify({ packs: list });
+  postFile('/party/shelf', body, { 'x-redub-player': token, 'Content-Type': 'application/json' }).catch(() => (shelfSent = false));
+}
+
+$('#sharePacks').checked = settings.sharePacks;
+$('#sharePacks').onchange = () => {
+  saveSettings({ sharePacks: $('#sharePacks').checked });
+  if (active && !isHost()) offerPacks();
+};
+$('#room .shareSwitch').hidden = visitor;
+
+/** The host chose one of this player's packs. */
+async function lend({ id, key }) {
+  if (!settings.sharePacks) return send({ type: 'lendFailed', key, message: `${settings.name} stopped sharing their packs.` });
+  try {
+    await postFile('/party/lend', JSON.stringify({ id, key }), { 'x-redub-player': token, 'Content-Type': 'application/json' });
+  } catch (error) {
+    send({ type: 'lendFailed', key, message: error.message });
+  }
+}
+
+/** The host keeps an eye on friends' packs, and on one that's on its way. */
+async function followBorrow() {
+  setBorrowing(state.borrow);
+  const b = state.borrow;
+  if (b && ['done', 'failed'].includes(b.state) && borrowSeen !== b.key) {
+    borrowSeen = b.key;
+    if (b.state === 'done') {
+      packsArrived();
+      place = 'host'; // the pack is being set up, and casting opens once it's ready
+    } else {
+      toast(`Couldn’t get “${b.title}”. ${b.error}`);
+    }
+  }
+  if (state.shelves === shelfSeen) return;
+  shelfSeen = state.shelves;
+  try {
+    friendPacks = await getJson('/party/shelves');
+    setFriendPacks(friendPacks);
+  } catch {
+    shelfSeen = -1;
+  }
 }
 
 // ---- Casting ----

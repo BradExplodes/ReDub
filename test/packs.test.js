@@ -94,7 +94,10 @@ test('imports a .rar, keeping everything inside the library', async (t) => {
       '../escaped.txt': 'should not land outside',
     }),
   );
-  assert.deepEqual(await importPack(rar, library), ['From a rar']);
+  assert.deepEqual(
+    (await importPack(rar, library)).map((p) => [p.title, path.basename(p.dir)]),
+    [['From a rar', 'Pack']],
+  );
   assert.deepEqual(await fs.readdir(root), ['library', 'Shared.rar']);
   const [pack] = await findPacks(library);
   assert.equal(pack.lines.length, 1);

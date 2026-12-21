@@ -33,8 +33,8 @@ export async function startServer({ packDirs, library, cacheDir, exportDir, part
     return pack;
   }
 
-  const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel });
   const gamebanana = library ? new GameBanana({ library, cacheDir, ...gbOptions }) : null;
+  const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel, library, refresh: scan, gamebanana });
 
   async function handleGameBanana(req, res, [kind, id, action, ...rest]) {
     if (!gamebanana) throw new HttpError(404, 'Not found');

@@ -18,6 +18,7 @@ export const settings = {
   watchVolume: 1, // for a multiplayer premiere
   name: '',
   favourites: [],
+  sharePacks: true, // offer my packs to the host of a lobby I join
 };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem(KEY)));

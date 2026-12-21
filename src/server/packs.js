@@ -196,7 +196,7 @@ async function unzip(file, dir) {
 const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 120);
 
 /**
- * Copies a folder, .zip or .rar into the library. Returns the titles that were added.
+ * Copies a folder, .zip or .rar into the library. Returns the title and new folder of each pack added.
  * `name` is used for a pack whose files sit at the top of the archive, and `origin` is saved with each pack.
  */
 export async function importPack(source, library, { name: given, origin } = {}) {
@@ -225,11 +225,14 @@ export async function importPack(source, library, { name: given, origin } = {}) 
     }
     const packs = await findPacks(staging);
     if (!packs.length) throw new Error('No dub pack found in there. A pack needs a dub_video.ogv file.');
+    const added = [];
     for (const pack of packs) {
       if (origin) await fs.writeFile(path.join(pack.dir, SOURCE_FILE), JSON.stringify(origin));
-      await fs.rename(pack.dir, await freeName(library, path.basename(pack.dir)));
+      const dir = await freeName(library, path.basename(pack.dir));
+      await fs.rename(pack.dir, dir);
+      added.push({ title: pack.title, dir });
     }
-    return packs.map((p) => p.title);
+    return added;
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }
