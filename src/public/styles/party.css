@@ -214,11 +214,26 @@
 #room.guest .packButtons {
   display: none;
 }
+.lobbyTools {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.lobbyFind svg {
+  color: var(--accent);
+}
+#guest header > .packTitle, #swapPack {
+  max-width: 43vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* The pack's name in the casting header doubles as the way to change it. */
 #swapPack {
   justify-self: center;
   gap: 0.7em;
-  max-width: 100%;
 }
 #swapPack .packTitle {
   overflow: hidden;

@@ -248,12 +248,13 @@ export class GameBanana {
    */
   async fetchAndWait(id, name, report) {
     this.download(id, name);
+    // The pack browser can dismiss a finished download between lobby progress updates.
+    const job = this.jobs.get(Number(id));
     for (;;) {
-      const job = this.jobs.get(Number(id));
-      if (!job || job.state === 'cancelled') throw new HttpError(409, 'The download was cancelled.');
+      if (job.stop.signal.aborted) throw new HttpError(409, 'The download was cancelled.');
       report?.(job.received, job.size);
       if (job.state === 'done') {
-        this.jobs.delete(job.id);
+        if (this.jobs.get(job.id) === job) this.jobs.delete(job.id);
         return job.dirs;
       }
       if (job.state === 'failed') throw new HttpError(502, job.error);

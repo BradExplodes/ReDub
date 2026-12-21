@@ -50,6 +50,8 @@ Choose **Multiplayer**, then **Create lobby**, and send your friends the link. T
 browser with nothing to install, or type the code into ReDub.
 
 - The host picks the pack and who voices who. Friends can share a character.
+- In the ReDub app, use **Find packs** in the lobby or during casting to search and download
+  packs while you wait. If sharing is on, new downloads appear in the host's pack list.
 - You record one character at a time, or all at once if the host turns on
   **Record at the same time**.
 - Nobody hears the recordings until the video is ready. Then you all watch it together.

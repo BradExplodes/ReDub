@@ -82,6 +82,15 @@ test('details are plain text with credits and ratings', async (t) => {
   assert.match((await gamebanana.details(4)).problem, /a \.7z file/);
 });
 
+test('the lobby can use a download after the pack browser dismisses it', async (t) => {
+  const { gamebanana } = await setUp(t);
+  gamebanana.download(1, 'Diner');
+  const lobby = gamebanana.fetchAndWait(1, 'Diner');
+  assert.equal((await finished(gamebanana, 1)).state, 'done');
+  gamebanana.dismiss(1);
+  assert.equal((await lobby).length, 1);
+});
+
 test('downloads a pack into the library and remembers it', async (t) => {
   const { gamebanana, library } = await setUp(t);
   gamebanana.download(1, 'Diner Scene [DUB]');

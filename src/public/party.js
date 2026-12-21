@@ -2,6 +2,7 @@
 // and sends it to everyone on every change. This file draws it and sends back what the player does.
 import { LEAD, audioContext, buildMix, loadBuffer, matchGain, peaks, renderWav, toWav } from './audio.js';
 import { boothBusy, boothIndex, followCue, followCut, goTo, openBooth, refreshBooth } from './booth.js';
+import { openBrowse } from './browse.js';
 import { ALL, playerLines, records, voices } from './casting.js';
 import { fillTiles } from './cast.js';
 import { openLibrary, packsArrived, setBorrowing, setFriendPacks } from './library.js';
@@ -26,7 +27,7 @@ let cast = new Map();
 let pack = null;
 let packKey = 0;
 let videoUrl = '';
-let place = 'room'; // where the host is while setting up: room, library or host
+let place = 'room'; // where we are during setup: room, library, host or browse
 let brush = ''; // the player (or ALL) the host is handing characters to
 let lag = 0.05; // seconds for a message from the host to arrive
 let shelfSent = false; // this player's packs have been offered to the host since connecting
@@ -191,6 +192,7 @@ function receive(message) {
 
 function update(next) {
   state = next;
+  if (state.phase !== 'lobby' && place === 'browse') place = 'room';
   me = player(state.you);
   cast = new Map(state.cast);
   if (!shelfSent && !isHost() && !visitor) offerPacks();
@@ -355,7 +357,7 @@ const gettingPack = (p) => {
 };
 
 function paintLobby() {
-  if (state.phase === 'lobby') {
+  if (state.phase === 'lobby' && place !== 'browse') {
     if (isHost()) {
       if (place === 'room' || (place === 'host' && pack)) show(place);
     } else {
@@ -443,6 +445,40 @@ $('#choosePack').onclick = () => {
 $('#changePack').onclick = () => choosePack('room');
 $('#swapPack').onclick = () => choosePack('host');
 
+// Only the local app has a pack library. A browser invite never grants access
+// to the host's download queue.
+if (!visitor) {
+  for (const id of ['room', 'host', 'guest']) {
+    const settingsButton = $(`#${id} header .settings`);
+    const find = el('button', { className: 'flat lobbyFind', onclick: findPacks }, icon('download'), 'Find packs');
+    const tools = el('div', { className: 'lobbyTools' }, find);
+    settingsButton.replaceWith(tools);
+    tools.append(settingsButton);
+  }
+}
+
+function findPacks() {
+  if (state?.phase !== 'lobby') return;
+  const from = place;
+  place = 'browse';
+  openBrowse({
+    back() {
+      place = from;
+      paintLobby(); // the host may have chosen a pack while we were browsing
+    },
+    choose: isHost() ? selectPack : null,
+  });
+}
+
+function selectPack(p) {
+  // A friend's pack comes here first. The host moves on once it has arrived.
+  if (p.friend) return send({ type: 'borrow', player: p.friend.id, id: p.id });
+  place = 'host';
+  if (state.pack?.id !== p.id) send({ type: 'pack', id: p.id });
+  else if (pack) paintLobby();
+  else loadPack();
+}
+
 /** Opens the host's packs. Backing out returns to where they came from. */
 function choosePack(from = 'room') {
   place = 'library';
@@ -455,14 +491,7 @@ function choosePack(from = 'room') {
       paintLobby();
     },
     friends: friendPacks,
-    choose(p) {
-      // A friend's pack comes here first. The host moves on once it has arrived.
-      if (p.friend) return send({ type: 'borrow', player: p.friend.id, id: p.id });
-      place = 'host';
-      if (state.pack?.id !== p.id) send({ type: 'pack', id: p.id });
-      else if (pack) paintLobby();
-      else loadPack();
-    },
+    choose: selectPack,
   });
 }
 
@@ -495,13 +524,16 @@ async function thumbOf(p) {
   return thumb;
 }
 
+let shelfRevision = 0;
+
 /** Tells the host which packs this player has, or that they've stopped sharing. */
-async function offerPacks() {
+async function offerPacks(packs) {
+  const revision = ++shelfRevision;
   shelfSent = true;
   let list = [];
   if (settings.sharePacks) {
     try {
-      const own = (await getJson('/packs')).filter((p) => !p.problem);
+      const own = (packs ?? await getJson('/packs')).filter((p) => !p.problem);
       list = await Promise.all(
         own.map(async (p) => ({
           id: p.id,
@@ -518,6 +550,7 @@ async function offerPacks() {
       return;
     }
   }
+  if (revision !== shelfRevision || !active || isHost()) return;
   // The host takes up to 4 MB of this, so pictures go first on a very big shelf.
   list = list.slice(0, 2000);
   const size = () => JSON.stringify({ packs: list }).length;
@@ -532,6 +565,9 @@ $('#sharePacks').onchange = () => {
   if (active && !isHost()) offerPacks();
 };
 $('#room .shareSwitch').hidden = visitor;
+document.addEventListener('packsDownloaded', ({ detail }) => {
+  if (active && me && !isHost() && !visitor && settings.sharePacks) offerPacks(detail);
+});
 
 /** The host chose one of this player's packs. */
 async function lend({ id, key }) {

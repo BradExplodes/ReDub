@@ -2,7 +2,7 @@
 // The app's own server does the talking to GameBanana, so this only works in the app.
 import { choosePack, packsArrived, returnToLibrary } from './library.js';
 import { sfx } from './sfx.js';
-import { $, defineScreen, desktop, el, getJson, glide, icon, moveFocus, openDialog, postJson, show, toast, resizing } from './util.js';
+import { $, defineScreen, desktop, el, getJson, glide, icon, moveFocus, openDialog, postJson, screenNow, show, toast, resizing, visitor } from './util.js';
 
 let page = 1;
 let data = null; // the page being shown
@@ -14,15 +14,19 @@ let jobs = new Map(); // GameBanana id -> download, as the server reports it
 const failed = new Map(); // GameBanana id -> why, until tried again
 let polling = null;
 let showing = null; // the pack in the details pop-up
+let lobby = null; // direct visit from a lobby, without a library selection in progress
 
 const ACTIVE = ['waiting', 'downloading', 'adding'];
 const megabytes = (bytes) => `${bytes < 10e6 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)} MB`;
 
-export function openBrowse() {
+export function openBrowse(fromLobby = null) {
+  lobby = fromLobby;
+  $('#browse .back span').textContent = lobby ? 'Lobby' : 'Packs';
   show('browse');
   if (!categoriesLoaded) loadCategories();
   if (!data || problem) load();
   else render();
+  if (lobby) $('#gbFind').focus();
 }
 
 async function loadCategories() {
@@ -176,7 +180,7 @@ const queue = $('#downloads');
 const queueList = queue.querySelector('ol');
 const notice = queue.querySelector('.queueNotice');
 const badges = [];
-if (desktop) {
+if (!visitor) {
   for (const screen of ['library', 'browse']) {
     const badge = el('span', { hidden: true });
     badges.push(badge);
@@ -284,7 +288,7 @@ function track(list) {
     if (job.state === 'done') {
       owned.add(job.id);
       arrived = true;
-      sfx('done');
+      if (screenNow() !== 'booth') sfx('done');
       announce(`Added ${job.titles.join(', ') || job.name}`);
       postJson(`/gamebanana/downloads/${job.id}/dismiss`).catch(() => {});
       jobs.delete(job.id);
@@ -295,7 +299,9 @@ function track(list) {
       jobs.delete(job.id);
     }
   }
-  if (arrived) packsArrived();
+  if (arrived) {
+    packsArrived().then((packs) => document.dispatchEvent(new CustomEvent('packsDownloaded', { detail: packs })));
+  }
   repaint();
   const busy = [...jobs.values()].some((job) => ACTIVE.includes(job.state));
   if (busy && !polling) polling = setInterval(check, 400);
@@ -377,8 +383,9 @@ function paintDetails() {
   dialog.querySelector('.state small').textContent = state === 'failed' ? failed.get(p.id) : text;
   const get = dialog.querySelector('.fetch');
   get.disabled = Boolean(p.problem) || state === 'adding' || p.loading;
+  const installed = !lobby ? 'Play it' : lobby.choose ? 'Use in lobby' : 'Back to lobby';
   get.textContent =
-    { have: 'Play it', waiting: 'Cancel download', downloading: 'Cancel download', adding: 'Adding…', failed: 'Try again' }[state] ??
+    { have: installed, waiting: 'Cancel download', downloading: 'Cancel download', adding: 'Adding…', failed: 'Try again' }[state] ??
     (p.problem ? 'Can’t be added here' : p.size ? `Download · ${megabytes(p.size)}` : 'Download');
 }
 
@@ -386,9 +393,11 @@ $('#gbPack .fetch').onclick = async () => {
   const p = showing;
   if (!p) return;
   if (stateOf(p) !== 'have') return getButton(p);
+  if (lobby && !lobby.choose) return lobby.back();
   const pack = (await packsArrived()).find((q) => q.origin?.gamebanana === p.id && !q.problem);
+  if (showing !== p || !$('#gbPack').open) return;
   $('#gbPack').close();
-  if (pack) choosePack(pack);
+  if (pack) (lobby?.choose ?? choosePack)(pack);
   else toast('That pack can’t be played. It may be missing its video or timestamps.');
 };
 $('#gbPack .site').onclick = () => showing && desktop?.openSite(showing.url);
@@ -396,7 +405,12 @@ $('#gbPack img').onerror = (event) => (event.currentTarget.hidden = true);
 $('#gbPack .shot').onclick = (event) => event.currentTarget.classList.remove('mature');
 
 defineScreen('browse', {
-  back: () => returnToLibrary(),
+  back: () => lobby ? lobby.back() : returnToLibrary(),
+  leave() {
+    // A game may start or the host may close the lobby with a pop-up still open.
+    lobby = showing = null;
+    for (const dialog of [$('#gbPack'), queue, $('#settings')]) if (dialog.open) dialog.close();
+  },
   keys: {
     '/': () => $('#gbFind').focus(),
     ...Object.fromEntries(['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].map((key) => [key, (event) => moveFocus(event, [...document.querySelectorAll('#gbPacks .open')])])),
