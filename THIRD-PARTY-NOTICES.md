@@ -23,6 +23,6 @@ and a list of the libraries built into it are next to it, in the files ending in
 | --- | --- |
 | [Electron](https://www.electronjs.org) | MIT. See `LICENSE.electron.txt` and `LICENSES.chromium.html` in the installed app. |
 | [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) | MIT, built from RARLAB's UnRAR source under the UnRAR license. It may be used to open RAR archives, never to recreate the RAR compression method. |
-| [ws](https://github.com/websockets/ws), [yauzl](https://github.com/thejoshwolfe/yauzl) | MIT |
+| [ws](https://github.com/websockets/ws), [yauzl](https://github.com/thejoshwolfe/yauzl), [electron-updater](https://github.com/electron-userland/electron-builder) | MIT |
 | [Gabarito](https://fonts.google.com/specimen/Gabarito) font | SIL Open Font License 1.1. See `src/public/fonts/LICENSE-gabarito.txt`. |
 | [cloudflared](https://github.com/cloudflare/cloudflared) | Apache 2.0. Not included: downloaded from its official release the first time you host. |

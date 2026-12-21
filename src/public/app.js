@@ -7,6 +7,7 @@ import { inParty } from './party.js';
 import { sfx } from './sfx.js';
 import { soloUnsaved } from './solo.js';
 import { settings } from './settings.js';
+import { offerUpdate } from './update.js';
 import { $, $$, defineScreen, el, screenNow, show, visitor } from './util.js';
 
 const step = (by) => () => {
@@ -15,7 +16,10 @@ const step = (by) => () => {
   buttons[at < 0 ? 0 : (at + by + buttons.length) % buttons.length].focus();
 };
 defineScreen('title', {
-  enter: showStills,
+  enter() {
+    showStills();
+    offerUpdate(); // in case it was found while they were elsewhere
+  },
   leave: () => cancelAnimationFrame(strip.frame),
   keys: { arrowdown: step(1), arrowright: step(1), arrowup: step(-1), arrowleft: step(-1), enter: () => $('#start').click() },
 });

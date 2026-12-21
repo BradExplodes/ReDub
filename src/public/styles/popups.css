@@ -227,3 +227,23 @@ body:has(#booth:not([hidden])) #toast {
   bottom: auto;
   top: 3vh;
 }
+
+/* A newer version. The bar shows while it downloads. */
+#update .bar {
+  margin: 0 0 1.25em;
+  transition:
+    opacity 0.25s,
+    display 0.25s allow-discrete;
+}
+#update:not(:is([data-state="working"], [data-state="restarting"])) .bar {
+  display: none;
+  opacity: 0;
+}
+@starting-style {
+  #update .bar {
+    opacity: 0;
+  }
+}
+#update .later {
+  margin-top: 0.5em;
+}

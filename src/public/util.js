@@ -62,6 +62,15 @@ export async function confirmLeave({ title, text, stay, leave }) {
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+/** Makes a change to a pop-up, and lets its height ease to fit instead of jumping. */
+export function resizing(dialog, change) {
+  const before = dialog.open ? dialog.offsetHeight : 0;
+  change();
+  if (!before || calm.matches) return;
+  const after = dialog.offsetHeight;
+  if (Math.abs(after - before) > 1) dialog.animate({ height: [`${before}px`, `${after}px`] }, { duration: 240, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+}
+
 /** Changes what's in a list: what stays glides to its new place, the rest fades in or out. */
 export function glide(list, items, { view = list, toTop = false } = {}) {
   const place = (item) => item.getBoundingClientRect();

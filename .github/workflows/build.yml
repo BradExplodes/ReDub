@@ -1,0 +1,128 @@
+# Builds ReDub for Windows and Linux, then installs and plays each one, and updates it to a newer version.
+# The finished apps are under Artifacts on the run's page. Nothing is released from here.
+name: Build and test
+
+on:
+  push:
+    branches: [main, 'try/**']
+  workflow_dispatch:
+    inputs:
+      link:
+        description: Also share a pack through a real Cloudflare link
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: Linux }
+          - { os: windows-2025, name: Windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: Build a newer version to update to
+        run: npm run dist -- -c.extraMetadata.version=99.0.0 -c.directories.output=newer
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ReDub for ${{ matrix.name }}
+          path: |
+            dist/ReDub-*
+            dist/latest*.yml
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Newer ${{ matrix.name }}
+          path: |
+            newer/ReDub-*
+            newer/latest*.yml
+          retention-days: 1
+          if-no-files-found: error
+
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: Linux }
+          - { os: ubuntu-24.04, name: Linux }
+          - { os: windows-2025, name: Windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PACK: test/output/demo/Moonlight Bakery
+      SCREEN: ${{ matrix.name == 'Linux' && 'xvfb-run -a' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: ReDub for ${{ matrix.name }}
+          path: app
+      - uses: actions/download-artifact@v8
+        with:
+          name: Newer ${{ matrix.name }}
+          path: newer
+      - name: Make a pack to play
+        run: node test/demo-pack.js
+      - name: Get the app ready
+        if: matrix.name == 'Linux'
+        run: |
+          chmod +x app/*.AppImage
+          echo "APP=$(ls "$PWD"/app/*.AppImage)" >> "$GITHUB_ENV"
+      - name: Install the app
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait (Get-ChildItem app/*.exe).FullName -ArgumentList /S
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter ReDub.exe | Select-Object -First 1
+          if (-not $exe) { throw 'ReDub was not installed' }
+          "APP=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Dub a pack alone and save the video
+        run: $SCREEN node test/e2e.js "$PACK" "$APP"
+      - name: Find and download packs
+        if: ${{ !cancelled() }}
+        run: $SCREEN node test/browse.js "$PACK" "$APP"
+      - name: Share a pack in a lobby
+        if: ${{ !cancelled() }}
+        run: node test/share.js "$PACK"
+      - name: Share a pack through a real link
+        if: ${{ !cancelled() && inputs.link }}
+        run: node test/share.js "$PACK" --link
+      - name: Update to a newer version
+        if: ${{ !cancelled() }}
+        run: $SCREEN node test/update.js "$APP" newer --replace-it
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Pictures from ${{ matrix.os }}
+          path: |
+            test/output/**/*.png
+            test/output/**/export.mp4
+            !test/output/**/profile/**

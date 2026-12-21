@@ -3,6 +3,7 @@ import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, systemPreferences } from 'electron';
 import { importPack } from './server/packs.js';
 import { startServer } from './server/server.js';
+import { handleUpdates } from './updates.js';
 
 // Lets tests run against a throwaway profile.
 if (process.env.REDUB_DATA) app.setPath('userData', path.resolve(process.env.REDUB_DATA));
@@ -56,6 +57,7 @@ async function start() {
   ipcMain.handle('site:open', (_, url) => {
     if (typeof url === 'string' && /^https:\/\/gamebanana\.com\/(mods|members)\/\d+$/.test(url)) shell.openExternal(url);
   });
+  handleUpdates((share) => !window.isDestroyed() && window.webContents.send('update:progress', share));
   ipcMain.handle('window:is-fullscreen', () => window.isFullScreen());
   ipcMain.handle('window:set-fullscreen', (_, on) => window.setFullScreen(Boolean(on)));
 

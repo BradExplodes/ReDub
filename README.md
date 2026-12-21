@@ -19,6 +19,8 @@ installer isn't signed. If you downloaded it from the page above, choose **More 
 **Linux (beta):** get the `.AppImage`. In its file properties, allow it to run as a program, then open it.
 In a terminal, that's `chmod +x ReDub-*.AppImage`. It's tested on Ubuntu 22.04 and 24.04.
 
+When there's a new version, ReDub offers to update itself the next time you open it.
+
 There's no Mac download yet, but friends on a Mac can join your game from their browser.
 
 ## Play
@@ -71,7 +73,8 @@ Found a bug? [Tell us about it](https://github.com/BradExplodes/ReDub/issues).
 There are no accounts. When you play alone, your recordings stay on your computer. In multiplayer, the
 host's computer runs the game, and voices and video pass between players through a free
 [Cloudflare](https://www.cloudflare.com) link. The first time you host, ReDub downloads Cloudflare's
-`cloudflared` program to make that link. ReDub contacts GameBanana when you look for or download packs there.
+`cloudflared` program to make that link. ReDub contacts GameBanana when you look for or download packs there, and
+GitHub when it opens, to see if there's a new version.
 
 ## Credits and license
 

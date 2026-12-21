@@ -2,7 +2,7 @@
 // The app's own server does the talking to GameBanana, so this only works in the app.
 import { choosePack, packsArrived, returnToLibrary } from './library.js';
 import { sfx } from './sfx.js';
-import { $, defineScreen, desktop, el, getJson, glide, icon, moveFocus, openDialog, postJson, show, toast } from './util.js';
+import { $, defineScreen, desktop, el, getJson, glide, icon, moveFocus, openDialog, postJson, show, toast, resizing } from './util.js';
 
 let page = 1;
 let data = null; // the page being shown
@@ -232,16 +232,6 @@ async function check() {
 
 // ---- Details ----
 
-/** Makes a change to the pop-up, and lets its height ease to fit instead of jumping. */
-function resizing(change) {
-  const dialog = $('#gbPack');
-  const before = dialog.open ? dialog.offsetHeight : 0;
-  change();
-  if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const after = dialog.offsetHeight;
-  if (Math.abs(after - before) > 1) dialog.animate({ height: [`${before}px`, `${after}px`] }, { duration: 240, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
-}
-
 async function openDetails(p) {
   const dialog = $('#gbPack');
   showing = { ...p, loading: true };
@@ -265,7 +255,7 @@ async function openDetails(p) {
     more = { ...p, problem: error.message };
   }
   if (showing !== asked) return;
-  resizing(() => fill(p, more));
+  resizing(dialog, () => fill(p, more));
   await closed;
   if (showing?.id === p.id) showing = null;
 }
@@ -298,7 +288,7 @@ function paintDetails() {
   const dialog = $('#gbPack');
   const p = showing;
   const state = stateOf(p);
-  if (dialog.dataset.state !== state) resizing(() => (dialog.dataset.state = state));
+  if (dialog.dataset.state !== state) resizing(dialog, () => (dialog.dataset.state = state));
   const { share, text } = progressOf(p);
   dialog.querySelector('.state i').style.width = `${Math.round(share * 100)}%`;
   dialog.querySelector('.state small').textContent = state === 'failed' ? failed.get(p.id) : text;
