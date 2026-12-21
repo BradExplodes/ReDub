@@ -7,11 +7,11 @@
 Pick a clip, choose your characters, and record their lines. Then sit back and watch what
 you've made, and save it as a video.
 
-ReDub is free, open source, and in beta.
+ReDub is free and open source.
 
 ## Download
 
-**[Download ReDub for Windows](https://github.com/BradExplodes/ReDub/releases)** (64-bit): get the
+**[Download ReDub for Windows](https://github.com/BradExplodes/ReDub/releases/latest)** (64-bit): get the
 `.exe` from the newest release and run it.
 
 Windows may say **Windows protected your PC**, because the installer isn't signed. If you
