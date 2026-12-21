@@ -5,3 +5,5 @@ test/output/
 example_dub_packs/
 # Style mock-ups, which contain stills from the example packs
 design/
+# Notes for working on ReDub. The README is for players.
+DEVELOPMENT.md

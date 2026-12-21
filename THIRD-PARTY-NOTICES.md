@@ -1,0 +1,29 @@
+# Third-party software in ReDub
+
+ReDub's own code is under the MIT license (see `LICENSE`). It comes with or uses the software below,
+which keeps its own licenses.
+
+## FFmpeg (GPL version 3)
+
+The Windows version of ReDub includes `ffmpeg.exe`, a separate program that ReDub runs to convert video and
+sound. It is free software under the
+[GNU General Public License, version 3](https://www.gnu.org/licenses/gpl-3.0.html), with no warranty.
+
+- Version: 6.1.1 essentials build, made by [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)
+- FFmpeg source code: https://github.com/FFmpeg/FFmpeg/commit/e38092ef93
+  ([download](https://github.com/FFmpeg/FFmpeg/archive/e38092ef93.zip))
+- Packaged by: [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) 5.3.0
+
+ReDub doesn't change FFmpeg. In the installed app, the program, its full license (`ffmpeg.exe.LICENSE`) and
+its build settings and included libraries (`ffmpeg.exe.README`) are in
+`resources/app.asar.unpacked/node_modules/ffmpeg-static`.
+
+## Other software
+
+| Software | License |
+| --- | --- |
+| [Electron](https://www.electronjs.org) | MIT. See `LICENSE.electron.txt` and `LICENSES.chromium.html` in the installed app. |
+| [node-unrar-js](https://github.com/YuJianrong/node-unrar.js) | MIT, built from RARLAB's UnRAR source under the UnRAR license. It may be used to open RAR archives, never to recreate the RAR compression method. |
+| [ws](https://github.com/websockets/ws), [yauzl](https://github.com/thejoshwolfe/yauzl) | MIT |
+| [Gabarito](https://fonts.google.com/specimen/Gabarito) font | SIL Open Font License 1.1. See `src/public/fonts/LICENSE-gabarito.txt`. |
+| [cloudflared](https://github.com/cloudflare/cloudflared) | Apache 2.0. Not included: downloaded from its official release the first time you host. |
