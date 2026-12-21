@@ -153,6 +153,7 @@ $('#device').onchange = $('#noise').onchange = () => {
 for (const button of $$('.settings')) {
   button.onclick = () => {
     changed('open');
+    $('#introRow').hidden = !button.closest('#title');
     $('#settings').showModal();
     navigator.mediaDevices && listMics();
   };

@@ -95,6 +95,16 @@ button:not(.star, .get, .flat):disabled {
   }
 }
 
+#intro {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  background: #081f59;
+  touch-action: none;
+}
+
 /* Screens fade in. Pop-ups ease in and out. */
 main:not([hidden]) {
   animation: arrive 0.22s ease-out;

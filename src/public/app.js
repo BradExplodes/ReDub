@@ -1,5 +1,6 @@
 // Starts everything up and runs the title screen.
 import { audioContext } from './audio.js';
+import { playIntro } from './intro.js';
 import { boothBusy } from './booth.js';
 import { refreshPacks, someStills } from './library.js';
 import './music.js';
@@ -133,4 +134,16 @@ addEventListener('beforeunload', (event) => {
   if (soloUnsaved() || inParty()) event.preventDefault();
 });
 
-show(visitor ? 'multi' : 'title');
+function startIntro() {
+  show('intro');
+  playIntro(calm, settings.sounds, () => show('title'));
+}
+
+$('#replayIntro').onclick = () => {
+  $('#settings').close();
+  startIntro();
+};
+
+if (visitor) show('multi');
+else if (settings.motion && !calm.matches) startIntro();
+else show('title');
