@@ -423,6 +423,94 @@ article {
 }
 
 /* Finding packs online */
+.wall header .downloads {
+  justify-self: center;
+}
+.downloads span {
+  min-width: 1.65em;
+  padding: 0.2em 0.45em;
+  background: var(--accent);
+  color: white;
+  font-size: 0.82em;
+  border-radius: 1em;
+}
+#downloads {
+  width: min(92vw, 590px);
+  max-height: 86dvh;
+  font-size: clamp(16px, 2.2vmin, 21px);
+}
+#downloads[open] {
+  display: flex;
+  flex-direction: column;
+}
+.queueHeading,
+#downloads li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+#downloads h2, #downloads p {
+  margin: 0;
+}
+#downloads button {
+  width: auto;
+  flex: none;
+}
+#downloads .flat {
+  padding: 0;
+  width: 2.25em;
+}
+#downloads .queueSummary {
+  margin-top: 0.3em;
+}
+#downloads ol {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 1em;
+  padding: 0;
+}
+#downloads ol:empty, .queueNotice:empty {
+  display: none;
+}
+#downloads li {
+  padding: 0.95em 0.4em 0.95em 0;
+  border-top: 1px solid #7fa0b44a;
+}
+#downloads li > div {
+  flex: 1;
+  min-width: 0;
+}
+#downloads strong, #downloads small {
+  display: block;
+}
+#downloads strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+#downloads small {
+  color: var(--muted);
+  margin-top: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+#downloads .bar {
+  height: 6px;
+  margin-top: 0.55em;
+}
+#downloads [data-state="waiting"] .bar {
+  display: none;
+}
+#downloads li button {
+  height: 2.3em;
+  font-size: 0.9em;
+}
+#downloads .queueNotice {
+  margin-top: 1em;
+  overflow-wrap: anywhere;
+}
+
 #browse footer {
   justify-content: space-between;
 }

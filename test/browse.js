@@ -51,6 +51,35 @@ try {
   assert.ok(await card(1).evaluate((n) => n.classList.contains('mature')), 'mature packs are blurred');
   assert.ok(await page.locator('#gbCategory option', { hasText: 'Movies' }).count(), 'categories load');
 
+  // The queue follows you back to the library, including packs off the current page.
+  site.holdDownloads(true);
+  for (const i of [0, 1, 3]) await card(i).locator('.get').click();
+  await says('#browse .downloads span', '3');
+  await page.click('#browse .downloads');
+  const row = (id) => page.locator(`#downloads li[data-id="${id}"]`);
+  await says('#downloads .queueSummary', '2 downloading · 1 waiting');
+  await says('#downloads li small', '33%');
+  await page.waitForTimeout(350);
+  await shot('queue');
+  await row(5).locator('button').click();
+  await row(5).waitFor({ state: 'detached' });
+  assert.ok(!site.asked.includes('/dl/5'), 'the queued pack never started');
+  await page.keyboard.press('Escape');
+  await card(3).locator('.get').click();
+  await page.click('#browse .back');
+  await says('#library .downloads span', '3');
+  await page.click('#library .downloads');
+  await row(1).locator('button').click();
+  await row(1).waitFor({ state: 'detached' });
+  await page.waitForSelector('#downloads li[data-id="5"][data-state="downloading"]');
+  assert.ok(await row(2).isVisible());
+  for (const id of [2, 5]) await row(id).locator('button').click();
+  await says('#downloads .queueSummary', 'No downloads');
+  await page.click('#downloads .flat');
+  site.holdDownloads(false);
+  await page.locator('#findButton:visible, .noPacks .findOnline').first().click();
+  await page.waitForSelector('#gbPacks article');
+
   // A damaged download is refused, and can be tried again.
   await card(1).locator('.get').click();
   await says('#toast', 'damaged');

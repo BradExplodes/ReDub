@@ -87,6 +87,7 @@ export const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
 /** Answers like GameBanana does, and notes what it was asked. */
 export async function standIn(pack = PACK) {
   const asked = [];
+  let holdDownloads = false;
   const files = {
     1: { _sFile: 'diner.zip', _nFilesize: pack.length, _sDownloadUrl: '/dl/1', _sMd5Checksum: md5(pack), _sVersion: '1.5' },
     2: { _sFile: 'broken.zip', _nFilesize: pack.length, _sDownloadUrl: '/dl/1', _sMd5Checksum: '0'.repeat(32) },
@@ -136,6 +137,12 @@ export async function standIn(pack = PACK) {
         _nDownloadCount: 7,
       });
     }
+    if (holdDownloads && url.pathname.startsWith('/dl/')) {
+      const bytes = url.pathname === '/dl/5' ? RAR : pack;
+      res.writeHead(200, { 'content-length': bytes.length });
+      res.write(bytes.subarray(0, Math.ceil(bytes.length / 3)));
+      return; // keep the transfer open until the client cancels
+    }
     if (url.pathname === '/dl/5') return res.writeHead(200, { 'content-length': RAR.length }).end(RAR);
     if (url.pathname === '/dl/1') return res.writeHead(200, { 'content-length': pack.length }).end(pack);
     if (url.pathname.startsWith('/img/')) return res.writeHead(200, { 'content-type': 'image/jpeg' }).end('picture');
@@ -147,6 +154,6 @@ export async function standIn(pack = PACK) {
     server.close();
     server.closeAllConnections();
   };
-  return { asked, api: `${origin}/apiv11`, images: origin, close };
+  return { asked, api: `${origin}/apiv11`, images: origin, close, holdDownloads: (hold) => (holdDownloads = hold) };
 }
 

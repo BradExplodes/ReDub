@@ -50,6 +50,7 @@ export class GameBanana {
     this.images = images;
     this.lists = new Map(); // url -> { at, data }
     this.jobs = new Map(); // GameBanana id -> download
+    this.running = new Set(); // keep the slot and temp file until cancellation finishes
     this.cleaned = Promise.all([this.cleanImages(), this.cleanLeftovers()]);
   }
 
@@ -61,10 +62,14 @@ export class GameBanana {
     }
   }
 
-  async get(url) {
+  async get(url, signal) {
     let response;
     try {
-      response = await fetch(url, { headers: { 'user-agent': AGENT, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      const timeout = AbortSignal.timeout(20000);
+      response = await fetch(url, {
+        headers: { 'user-agent': AGENT, accept: 'application/json' },
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
     } catch {
       throw new HttpError(502, 'Couldn’t reach GameBanana. Check your internet connection.');
     }
@@ -258,12 +263,9 @@ export class GameBanana {
 
   cancel(id) {
     const job = this.jobs.get(Number(id));
-    if (!job) return;
-    if (['waiting', 'downloading'].includes(job.state)) {
-      job.stop.abort();
-      job.state = 'cancelled';
-    }
-    if (!['downloading', 'adding'].includes(job.state)) this.jobs.delete(job.id);
+    if (!job || !['waiting', 'downloading'].includes(job.state)) return;
+    this.jobs.delete(job.id);
+    job.stop.abort();
   }
 
   /** Forgets finished downloads once the page has seen them. */
@@ -273,9 +275,10 @@ export class GameBanana {
   }
 
   next() {
-    const running = [...this.jobs.values()].filter((j) => ['downloading', 'adding'].includes(j.state)).length;
-    const waiting = [...this.jobs.values()].filter((j) => j.state === 'waiting');
-    for (const job of waiting.slice(0, Math.max(0, AT_ONCE - running))) {
+    for (const job of this.jobs.values()) {
+      if (this.running.size >= AT_ONCE) break;
+      if (job.state !== 'waiting' || this.running.has(job.id)) continue;
+      this.running.add(job.id);
       job.state = 'downloading';
       this.fetchPack(job)
         .then((titles) => {
@@ -283,21 +286,21 @@ export class GameBanana {
           job.state = 'done';
         })
         .catch((error) => {
-          if (job.stop.signal.aborted) {
-            job.state = 'cancelled';
-            this.jobs.delete(job.id);
-          } else {
+          if (!job.stop.signal.aborted) {
             job.state = 'failed';
             job.error = error.status || error.forPlayer ? error.message : 'The download failed. Try again.';
             if (!error.status && !error.forPlayer) console.error(error);
           }
         })
-        .finally(() => this.next());
+        .finally(() => {
+          this.running.delete(job.id);
+          this.next();
+        });
     }
   }
 
   async fetchPack(job) {
-    const files = await this.get(`${this.api}/Mod/${job.id}/DownloadPage`);
+    const files = await this.get(`${this.api}/Mod/${job.id}/DownloadPage`, job.stop.signal);
     const zip = pickArchive(files._aFiles);
     if (!zip) throw new HttpError(404, cantOpen(archiveOf(files._aFiles)));
     const url = new URL(String(zip._sDownloadUrl));
@@ -329,6 +332,7 @@ export class GameBanana {
         if (job.stop.signal.aborted || error.status) throw error;
         throw new HttpError(502, 'The download was interrupted. Try again.');
       });
+      job.stop.signal.throwIfAborted();
       const expected = String(zip._sMd5Checksum ?? '').toLowerCase();
       if (expected && md5.digest('hex') !== expected) throw new HttpError(502, 'The download was damaged. Try again.');
 

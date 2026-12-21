@@ -246,13 +246,17 @@
   <section class="curtain">
     <h2 id="filmTitle"></h2>
     <p id="starring"></p>
+    <div id="waveMatch" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 2v20m4.5-16v12m4.5-8v4"/></svg>
+      <strong></strong> Waveform match
+    </div>
     <div class="working"><div class="bar" role="progressbar" aria-label="Making your video" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="workNote" role="status"></p></div>
     <button id="playFilm" class="primary"><svg><use href="#i-play"/></svg>Play</button>
     <p class="waitHost"><i aria-hidden="true"></i><span></span></p>
   </section>
   <header>
     <button class="flat back"><svg><use href="#i-back"/></svg><span></span></button>
-    <span class="packTitle"></span>
+    <div class="filmHeading"><span class="packTitle"></span><span id="headerMatch" hidden></span></div>
     <button class="flat" id="filmDone">Done</button>
   </header>
   <div class="controls">
@@ -305,6 +309,15 @@
 </dialog>
 <dialog id="addPacks" aria-labelledby="addTitle">
   <form method="dialog"><h2 id="addTitle">Add packs</h2><div class="addPanel"></div><button class="flat">Close</button></form>
+</dialog>
+<dialog id="downloads" aria-labelledby="downloadsTitle">
+  <div class="queueHeading">
+    <h2 id="downloadsTitle">Download queue</h2>
+    <button class="flat" aria-label="Close downloads"><svg><use href="#i-cross"/></svg></button>
+  </div>
+  <p class="queueSummary" role="status"></p>
+  <ol></ol>
+  <p class="queueNotice" role="status"></p>
 </dialog>
 <dialog id="gbPack" aria-labelledby="gbTitle">
   <form method="dialog">

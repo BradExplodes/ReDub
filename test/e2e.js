@@ -155,14 +155,22 @@ try {
   }
 
   await page.waitForSelector('#premiere[data-state=working]:not([hidden])');
+  assert.equal(await page.isVisible('#waveMatch'), false);
+  assert.equal(await page.isVisible('#headerMatch'), false);
   await page.waitForTimeout(700);
   await shot('making');
   await page.waitForSelector('#premiere[data-state=ready]');
+  assert.ok(await page.isVisible('#waveMatch'));
+  const match = await page.textContent('#waveMatch strong');
+  assert.match(match, /^(100|[1-9]?\d)%$/);
+  assert.equal(await page.isVisible('#headerMatch'), false);
   await music('');
   await page.waitForTimeout(600);
   await shot('ready');
   await page.click('#playFilm');
   await page.waitForFunction(() => document.querySelector('#film').currentTime > 2);
+  assert.ok(await page.isVisible('#headerMatch'));
+  assert.equal(await page.textContent('#headerMatch'), `${match} match`);
   await shot('playing');
   await page.waitForSelector('#premiere.idle');
   await page.waitForTimeout(300);

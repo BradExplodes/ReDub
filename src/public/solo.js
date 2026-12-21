@@ -6,6 +6,7 @@ import { openLibrary } from './library.js';
 import { loadBacking, makePack, portrait } from './pack.js';
 import { makingProgress, openMaking, openPremiere } from './premiere.js';
 import { settings } from './settings.js';
+import { waveformMatch } from './similarity.js';
 import { $, confirmLeave, desktop, el, listNames, plural, postFile, show, toast, wait } from './util.js';
 
 let pack = null;
@@ -97,6 +98,7 @@ async function finish() {
     if (cancelled || pack !== target) return;
     await openPremiere({
       title: pack.title,
+      match: waveformMatch(recorded, takes),
       starring: `With you as ${roles.length > 3 ? plural(roles.length, 'character') : listNames(roles)}`,
       videoUrl: pack.videoUrl,
       mix,

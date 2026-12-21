@@ -99,6 +99,19 @@ test('downloads a pack into the library and remembers it', async (t) => {
   assert.deepEqual(gamebanana.status(), []);
 });
 
+test('cancelling and immediately retrying a pack keeps the replacement download', async (t) => {
+  const { site, library, gamebanana } = await setUp(t);
+  site.holdDownloads(true);
+  gamebanana.download(1, 'First attempt');
+  for (let i = 0; i < 200 && !gamebanana.status()[0].received; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(gamebanana.status()[0].received > 0);
+  gamebanana.cancel(1);
+  site.holdDownloads(false);
+  gamebanana.download(1, 'Second attempt');
+  assert.equal((await finished(gamebanana, 1)).state, 'done');
+  assert.deepEqual(await fs.readdir(library), ['Second attempt']);
+});
+
 test('downloads a .rar pack too', async (t) => {
   const { gamebanana, library } = await setUp(t);
   gamebanana.download(5, 'Diner in a rar');

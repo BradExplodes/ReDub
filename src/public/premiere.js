@@ -1,6 +1,6 @@
 // Finishing a dub: a short "Making your video" screen, then a full-window player.
 // A session describes what's being shown:
-//   title, starring, videoUrl, still, backLabel, back(), done()
+//   title, starring, match (percentage or null), videoUrl, still, backLabel, back(), done()
 //   solo:   mix, with separate voice and background levels
 //   party:  sound, the finished mix from the host, and `guest` for players who can't control it
 //   save()  starts the download
@@ -28,6 +28,7 @@ export function openMaking({ title, backLabel, back, still, guest = false }) {
   premiere.classList.toggle('guest', guest);
   $('#filmTitle').textContent = 'Making your video';
   $('#starring').textContent = '';
+  $('#waveMatch').hidden = $('#headerMatch').hidden = true;
   $('#premiere .packTitle').textContent = title;
   $('#premiere .back span').textContent = backLabel;
   $('#filmDone').hidden = true;
@@ -54,6 +55,13 @@ export async function openPremiere(newSession) {
   }
   $('#filmTitle').textContent = session.title;
   $('#starring').textContent = session.starring;
+  if (session.match != null) {
+    $('#waveMatch strong').textContent = `${session.match}%`;
+    $('#headerMatch').textContent = `${session.match}% match`;
+    $('#waveMatch').hidden = $('#headerMatch').hidden = false;
+    $('#waveMatch').title = $('#headerMatch').title =
+      'How closely the timing and volume changes of your final takes match the original lines.';
+  }
   $('#filmDone').hidden = Boolean(session.guest);
   premiere.classList.toggle('together', Boolean(session.sound));
   premiere.classList.toggle('guest', Boolean(session.guest));

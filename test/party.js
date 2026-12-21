@@ -154,6 +154,7 @@ try {
   for (const p of [alex, sam, jess]) await p.waitForSelector('#premiere[data-state=ready]', { timeout: 90000 });
   await alex.waitForSelector('#playFilm:not(:disabled)');
   await alex.waitForTimeout(500);
+  for (const p of [alex, sam, jess]) assert.ok(await p.isVisible('#waveMatch'));
   await shots('12-ready', alex, sam);
   await alex.click('#playFilm');
   await sam.waitForFunction(() => document.querySelector('#film').currentTime > 3);

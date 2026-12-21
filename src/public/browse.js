@@ -142,6 +142,7 @@ function render({ toTop = false } = {}) {
 }
 
 function repaint() {
+  paintQueue();
   for (const { node, pack } of cards.values()) if (node.isConnected) paintCard(node, pack);
   if (showing) paintDetails();
 }
@@ -171,25 +172,107 @@ $('#gbNext').onclick = () => {
 
 // ---- Downloading ----
 
+const queue = $('#downloads');
+const queueList = queue.querySelector('ol');
+const notice = queue.querySelector('.queueNotice');
+const badges = [];
+if (desktop) {
+  for (const screen of ['library', 'browse']) {
+    const badge = el('span', { hidden: true });
+    badges.push(badge);
+    const button = el('button', { className: 'flat downloads', ariaHasPopup: 'dialog' }, icon('download'), 'Downloads', badge);
+    button.onclick = () => {
+      notice.textContent = '';
+      paintQueue();
+      queue.showModal();
+      check();
+    };
+    $(`#${screen} header .settings`).before(button);
+  }
+}
+queue.querySelector('button').onclick = () => queue.close();
+
+function queueRow(job) {
+  const name = job.name || `Pack ${job.id}`;
+  const cancelButton = el('button', { textContent: 'Cancel', ariaLabel: `Cancel download of ${name}`, onclick: () => cancel(job) });
+  const row = el(
+    'li',
+    {},
+    el('div', {}, el('strong', { textContent: name, title: name }), el('small'), el('div', { className: 'bar' }, el('i'))),
+    cancelButton,
+  );
+  row.dataset.id = job.id;
+  return row;
+}
+
+function paintQueue() {
+  const active = [...jobs.values()].filter((job) => ACTIVE.includes(job.state));
+  for (const badge of badges) {
+    badge.hidden = !active.length;
+    badge.textContent = active.length;
+  }
+  const counts = { downloading: 0, waiting: 0, adding: 0 };
+  // Keep the actual buttons between progress updates so clicks and keyboard focus survive.
+  for (const row of [...queueList.children]) {
+    if (!ACTIVE.includes(jobs.get(Number(row.dataset.id))?.state)) row.remove();
+  }
+  for (const job of active) {
+    counts[job.state]++;
+    let row = queueList.querySelector(`[data-id="${job.id}"]`);
+    if (!row) {
+      row = queueRow(job);
+      queueList.append(row);
+    }
+    row.dataset.state = job.state;
+    const { share, text } = progressOf(job);
+    const percent = Math.min(100, Math.floor(share * 100));
+    let label = job.size ? `${percent}% · ${text}` : `Downloading · ${text}`;
+    if (job.state === 'waiting') label = `Queued · #${counts.waiting}`;
+    if (job.state === 'adding') label = 'Adding to library…';
+    row.querySelector('small').textContent = label;
+    row.querySelector('.bar i').style.width = `${percent}%`;
+    row.querySelector('button').hidden = job.state === 'adding';
+  }
+  const summary = Object.entries(counts).filter(([, n]) => n).map(([state, n]) => `${n} ${state}`).join(' · ');
+  const status = queue.querySelector('.queueSummary');
+  const message = summary || 'No downloads in the queue.';
+  if (status.textContent !== message) status.textContent = message;
+}
+
+function announce(message) {
+  if (queue.open) notice.textContent = message;
+  else toast(message);
+}
+
+// Order the short status requests, not the file transfers. A slow poll must
+// never restore a cancelled row or undo an immediate retry.
+let lastRequest = Promise.resolve();
+function updateJobs(request) {
+  const result = lastRequest.then(request).then(track);
+  lastRequest = result.catch(() => {});
+  return result;
+}
+
 async function download(p) {
   failed.delete(p.id);
-  jobs.set(p.id, { id: p.id, state: 'waiting', received: 0, size: 0 });
+  jobs.set(p.id, { id: p.id, name: p.name, state: 'waiting', received: 0, size: 0 });
   repaint();
   try {
-    track(await postJson(`/gamebanana/downloads/${p.id}`, { name: p.name }));
+    await updateJobs(() => postJson(`/gamebanana/downloads/${p.id}`, { name: p.name }));
   } catch (error) {
     jobs.delete(p.id);
     failed.set(p.id, error.message);
-    toast(error.message);
+    announce(error.message);
     repaint();
   }
 }
 
 async function cancel(p) {
   try {
-    track(await postJson(`/gamebanana/downloads/${p.id}/cancel`));
+    await updateJobs(() => postJson(`/gamebanana/downloads/${p.id}/cancel`));
+    if (queue.open && !jobs.has(p.id) && !owned.has(p.id) && !failed.has(p.id)) notice.textContent = `Cancelled ${p.name}`;
   } catch {
-    // The next check shows where it got to.
+    announce('Couldn’t cancel the download. Try again.');
   }
 }
 
@@ -202,12 +285,12 @@ function track(list) {
       owned.add(job.id);
       arrived = true;
       sfx('done');
-      toast(`Added ${job.titles.join(', ') || job.name}`);
+      announce(`Added ${job.titles.join(', ') || job.name}`);
       postJson(`/gamebanana/downloads/${job.id}/dismiss`).catch(() => {});
       jobs.delete(job.id);
     } else if (job.state === 'failed') {
       failed.set(job.id, job.error);
-      toast(`${job.name}: ${job.error}`);
+      announce(`${job.name}: ${job.error}`);
       postJson(`/gamebanana/downloads/${job.id}/dismiss`).catch(() => {});
       jobs.delete(job.id);
     }
@@ -224,7 +307,7 @@ function track(list) {
 
 async function check() {
   try {
-    track(await getJson('/gamebanana/downloads'));
+    await updateJobs(() => getJson('/gamebanana/downloads'));
   } catch {
     // Try again on the next tick.
   }

@@ -72,6 +72,26 @@
 #starring:empty {
   display: none;
 }
+#waveMatch {
+  display: flex;
+  align-items: center;
+  gap: 0.48em;
+  margin-top: 3vh;
+  font-size: clamp(16px, 2.5vmin, 26px);
+  color: #d8eefb;
+}
+#waveMatch svg, #waveMatch strong, #headerMatch {
+  color: #73ddff;
+}
+#waveMatch svg {
+  width: 1.5em;
+  height: 1.5em;
+  stroke-width: 2.6;
+}
+#waveMatch strong {
+  font-size: 1.6em;
+  font-weight: 600;
+}
 .working {
   width: min(70vw, 460px);
   margin-top: 2.4vh;
@@ -125,10 +145,23 @@
   pointer-events: none;
   background: linear-gradient(#000a, transparent);
 }
-#premiere .packTitle {
-  display: block;
+.filmHeading {
+  display: flex;
+  align-items: center;
+  max-width: 56vw;
+  white-space: nowrap;
 }
-#premiere:is([data-state="working"], [data-state="ready"]) .packTitle {
+.filmHeading .packTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#headerMatch {
+  margin-left: 0.8em;
+  padding-left: 0.8em;
+  border-left: 1px solid #ffffff52;
+  font-weight: 550;
+}
+#premiere:is([data-state="working"], [data-state="ready"]) .filmHeading {
   visibility: hidden;
 }
 #filmDone {

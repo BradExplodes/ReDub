@@ -10,6 +10,7 @@ import { followFilm, makingProgress, openMaking, openPremiere } from './premiere
 import { PROTOCOL } from './protocol.js';
 import { dropMic, holdMic, saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
+import { waveformMatch } from './similarity.js';
 import { download } from './solo.js';
 import { $, $$, confirmLeave, defineScreen, el, getJson, glide, icon, listNames, openDialog, plural, postFile, postJson, screenNow, show, toast, visitor, wait } from './util.js';
 
@@ -977,6 +978,7 @@ async function openShow() {
     if (pack !== target || state?.phase !== 'ready') return;
     await openPremiere({
       title: pack.title,
+      match: waveformMatch(pack.lines, takes),
       starring: `Starring ${listNames(state.players.map((p) => p.name))}`,
       videoUrl,
       sound,
