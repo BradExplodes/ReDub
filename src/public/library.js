@@ -230,7 +230,9 @@ function addPanel(box) {
     ),
   );
   box.replaceChildren(
-    el('button', { type: 'button', className: 'primary findOnline', onclick: findOnline }, icon('globe'), 'Find packs on GameBanana'),
+    el('button', { type: 'button', className: 'primary findOnline', onclick: findOnline }, icon('download'), 'Browse and download packs'),
+    el('p', { className: 'hint', textContent: 'Right here in ReDub, from the thousands shared on GameBanana' }),
+    el('div', { className: 'or' }, el('span', { textContent: 'or' })),
     zone,
     el('button', { type: 'button', className: 'flat', textContent: 'Open packs folder', onclick: () => desktop.revealPacks() }),
   );
