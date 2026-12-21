@@ -11,13 +11,15 @@ ReDub is free and open source.
 
 ## Download
 
-**[Download ReDub for Windows](https://github.com/BradExplodes/ReDub/releases/latest)** (64-bit): get the
-`.exe` from the newest release and run it.
+**[Download ReDub](https://github.com/BradExplodes/ReDub/releases/latest)** for 64-bit Windows or Linux.
 
-Windows may say **Windows protected your PC**, because the installer isn't signed. If you
-downloaded it from the page above, choose **More info**, then **Run anyway**.
+**Windows:** get the `.exe` and run it. Windows may say **Windows protected your PC**, because the
+installer isn't signed. If you downloaded it from the page above, choose **More info**, then **Run anyway**.
 
-There's no Mac or Linux download yet.
+**Linux (beta):** get the `.AppImage`. In its file properties, allow it to run as a program, then open it.
+In a terminal, that's `chmod +x ReDub-*.AppImage`. It's tested on Ubuntu 22.04 and 24.04.
+
+There's no Mac download yet, but friends on a Mac can join your game from their browser.
 
 ## Play
 
