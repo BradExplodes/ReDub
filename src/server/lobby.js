@@ -129,7 +129,7 @@ export class Lobby {
     this.phase = 'recording';
     this.takes.clear();
     this.turnAt = 0;
-    this.turns = buildTurns(this.lines, this.cast).map((t) => ({ ...t, at: 0, have: [] }));
+    this.turns = buildTurns(this.lines, this.cast).map((t) => ({ ...t, at: 0, have: [], kept: 0 }));
     this.queues.clear();
     this.queuesDone.clear();
     if (this.sameTime) {
@@ -248,6 +248,7 @@ export class Lobby {
       this.#settle();
       this.changed();
     } else if (this.turn?.player === id) {
+      this.turn.lines = this.turn.lines.filter((line) => this.hasTake(line, id));
       this.#next();
     }
   }
@@ -264,6 +265,7 @@ export class Lobby {
       this.skip(id);
     } else if (this.turn?.player === id) {
       const lines = this.turn.lines.filter((line) => !this.hasTake(line, id) && !this.hasTake(line, to));
+      this.turn.kept += this.turn.lines.filter((line) => this.hasTake(line, id)).length;
       Object.assign(this.turn, { player: to, lines, at: 0, have: [], before: null });
       if (lines.length) this.changed();
       else this.#next();
@@ -322,6 +324,26 @@ export class Lobby {
 
   // ---- What everyone sees ----
 
+  /** How much of the whole game is recorded. Lines the host skips no longer count. */
+  get linesDone() {
+    if (this.phase !== 'recording') return null;
+    let done = 0;
+    let total = 0;
+    if (this.sameTime) {
+      for (const [id, queue] of this.queues) {
+        total += queue.length;
+        done += queue.length - this.left(id).length;
+      }
+      return { done, total };
+    }
+    for (const [i, turn] of this.turns.entries()) {
+      const recorded = (line, at) => (turn.player === ALL ? at < turn.at || this.players.some((p) => this.hasTake(line, p.id)) : this.hasTake(line, turn.player));
+      total += turn.kept + turn.lines.length;
+      done += turn.kept + (i < this.turnAt ? turn.lines.length : turn.lines.filter(recorded).length);
+    }
+    return { done, total };
+  }
+
   state() {
     const { turn } = this;
     const next = turn && this.turns[this.turnAt + 1];
@@ -337,6 +359,7 @@ export class Lobby {
       cast: [...this.cast],
       sameTime: this.sameTime,
       canStart: this.canStart,
+      linesDone: this.linesDone,
       queues: this.phase === 'recording' && this.sameTime ? Object.fromEntries(this.players.map((p) => [p.id, this.left(p.id)])) : null,
       turn: turn && {
         number: this.turnAt,

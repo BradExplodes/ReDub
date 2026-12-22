@@ -140,6 +140,37 @@ test('recording at the same time gives each player their own list', () => {
   assert.equal(lobby.phase, 'making');
 });
 
+test('everyone sees how many lines are done in the whole game', () => {
+  const { lobby, players } = started(['Alex', 'Sam', 'Jess'], [['A', 1], ['B', 2], ['C', ALL]]);
+  const [alex, sam, jess] = players;
+  const is = (done, total) => assert.deepEqual(lobby.state().linesDone, { done, total });
+  is(0, 8); // line 5 is recorded by both A and B
+  lobby.addTake(sam, 0, 'take');
+  is(1, 8);
+  lobby.addTake(sam, 0, 'retake');
+  is(1, 8);
+  lobby.act(alex, { type: 'give', player: sam.id, to: jess.id });
+  is(1, 8); // Sam's finished line still counts
+  play(lobby, jess);
+  is(5, 8);
+  lobby.addTake(jess, 3, 'take');
+  lobby.act(alex, { type: 'skip', player: jess.id });
+  is(6, 7);
+  play(lobby, alex); // the others still have to answer
+  is(7, 7);
+  lobby.act(sam, { type: 'pass' });
+  lobby.act(jess, { type: 'pass' });
+  lobby.act(alex, { type: 'turnDone' });
+  assert.equal(lobby.state().linesDone, null);
+
+  const together = started(['Alex', 'Sam'], [['A', 0], ['B', 1]], true);
+  assert.deepEqual(together.lobby.state().linesDone, { done: 0, total: 7 });
+  together.lobby.addTake(together.players[1], 3, 'take');
+  assert.deepEqual(together.lobby.state().linesDone, { done: 1, total: 7 });
+  together.lobby.act(together.players[0], { type: 'skip', player: together.players[1].id });
+  assert.deepEqual(together.lobby.state().linesDone, { done: 1, total: 6 });
+});
+
 test('lobbies fill up, names stay unique, and players can come back', () => {
   const lobby = new Lobby();
   const all = Array.from({ length: 8 }, (_, i) => lobby.join({ name: 'Sam\u202e', host: i === 0 }));

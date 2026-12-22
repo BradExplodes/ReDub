@@ -5,6 +5,7 @@
 //                     'follow': the host has them, but this player records along
 //                     'watch':  someone else is recording, and this player only sees the line
 //   speaker(line)     what to write above the buttons
+//   progress()        { done, total } lines across every player. Multiplayer only
 //   canMove(line)     whether Next line is available
 //   onMove(index), onCue(mode), onCut(kept), onTake(line, take), onSilent(line), onFinish(), back()
 import { LEAD, audioContext, loudness, matchGain } from './audio.js';
@@ -100,9 +101,21 @@ const label = (id, text) => {
   if (span.textContent !== text) span.textContent = text;
 };
 
+/** The whole game's progress, which brightens for a moment when it goes up. */
+function paintTotal() {
+  const total = $('#linesDone');
+  const progress = session.progress?.();
+  const text = progress ? `${progress.done} of ${progress.total} lines done` : '';
+  const changed = !total.hidden && total.textContent !== text;
+  total.hidden = !text;
+  if (total.textContent !== text) total.textContent = text;
+  if (text && changed) total.animate({ color: ['#78e1ff', getComputedStyle(total).color] }, { duration: 600, easing: 'ease-out' });
+}
+
 /** Redraws the buttons. Call it when something outside the booth changes what's allowed. */
 export function refreshBooth() {
   if (!session) return;
+  paintTotal();
   const line = boothLine();
   const recording = run?.mode === 'record';
   const last = index === session.lines.length - 1;

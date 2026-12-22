@@ -115,11 +115,18 @@
   text-align: center;
   margin-bottom: 0.65em;
 }
+#linesDone,
 #line {
   display: block;
   font-size: 0.94em;
   color: #bbc2cd;
   font-variant-numeric: tabular-nums;
+}
+#linesDone {
+  margin-bottom: 0.2em;
+}
+#linesDone[hidden] {
+  display: none;
 }
 #speaker {
   display: block;
@@ -360,9 +367,14 @@
   }
   .role {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    gap: 15px;
+    gap: 2px 15px;
     margin: 4px;
+  }
+  #linesDone {
+    flex-basis: 100%;
+    margin: 0;
   }
   #speaker {
     margin: 0;

@@ -806,6 +806,7 @@ function paintTurn() {
       role: leads ? 'record' : together ? 'follow' : 'watch',
       ownTiming: true,
       speaker,
+      progress: () => state?.linesDone,
       canMove: (line) => takesDone(line),
       onMove: (at) => post({ type: 'line', at }),
       onCue: leads ? (mode, lead) => post({ type: 'cue', mode, lead }) : null,
@@ -913,6 +914,7 @@ function paintQueue() {
       role: 'record',
       ownTiming: true,
       speaker,
+      progress: () => state?.linesDone,
       canMove: (line) => takes.has(line.id),
       onTake: sendTake,
       async onFinish() {
@@ -938,6 +940,7 @@ function paintQueue() {
       post({ type: 'queueDone' });
     }
   }
+  refreshBooth();
   if (finishedQueue) {
     const waiting = state.players.filter((p) => !p.finished && p.id !== me.id);
     if ($('#card').hidden || !$('#card .roster').childElementCount) {

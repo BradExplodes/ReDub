@@ -119,6 +119,7 @@ try {
   await alex.waitForTimeout(700);
   await shots('07-recording', alex, sam);
   await alex.says('#record', 'Retake');
+  await Promise.all([alex, sam, jess].map((p) => p.waitForFunction(() => /^1 of \d+ lines done$/.test(document.querySelector('#linesDone').textContent))));
   assert.deepEqual(await heard(), before.map((n) => n + 1), 'nobody hears the take');
   await alex.keyboard.press('ArrowRight');
   await jess.says('#line', 'Line 2');
@@ -133,6 +134,12 @@ try {
   await alex.says('#watching', 'Sam');
   await alex.waitForTimeout(500);
   await shots('08-next', alex, sam);
+  for (const [name, width, height] of [['phone', 390, 844], ['landscape', 844, 390]]) {
+    await sam.setViewportSize({ width, height });
+    await sam.waitForTimeout(300);
+    await sam.shot(`08-${name}`);
+  }
+  await sam.setViewportSize({ width: 1280, height: 720 });
   await turnOf(sam);
 
   // Everyone, at the same moment. The host leads.
