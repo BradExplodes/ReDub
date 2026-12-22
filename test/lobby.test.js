@@ -152,8 +152,7 @@ test('everyone sees how many lines are done in the whole game', () => {
   lobby.act(alex, { type: 'give', player: sam.id, to: jess.id });
   is(1, 8); // Sam's finished line still counts
   play(lobby, jess);
-  is(5, 8);
-  lobby.addTake(jess, 3, 'take');
+  is(6, 8); // Jess’s take of line 5 covers their own half of it too
   lobby.act(alex, { type: 'skip', player: jess.id });
   is(6, 7);
   play(lobby, alex); // the others still have to answer
