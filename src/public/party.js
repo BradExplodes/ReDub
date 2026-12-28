@@ -13,7 +13,7 @@ import { dropMic, holdMic, saveSettings, settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { teamMatch, waveformMatch } from './similarity.js';
 import { download } from './solo.js';
-import { $, $$, confirmLeave, defineScreen, el, getJson, glide, icon, listNames, openDialog, plural, postFile, postJson, screenNow, show, toast, visitor, wait } from './util.js';
+import { $, $$, confirmLeave, defineScreen, el, fadeIn, getJson, glide, icon, listNames, openDialog, plural, postFile, postJson, resizing, screenNow, show, toast, visitor, wait } from './util.js';
 
 const ALL_COLOUR = '#24435b';
 const SHARED_COLOUR = '#5c788d';
@@ -398,22 +398,50 @@ function paintRoom() {
 
   const open = link.status === 'open';
   const failed = link.status === 'failed';
-  $('#linkWorking').hidden = open || failed;
-  $('#linkReady').hidden = !open;
-  $('#linkFailed').hidden = !failed;
+  const direct = link.kind === 'direct';
+  const panel = open ? 'linkReady' : failed ? 'linkFailed' : 'linkWorking';
+  const paint = () => paintLink(link, panel, direct);
+  // Only a change of contents eases, not the first look at it. Progress along the bar repaints this many times a second.
+  const look = [panel, direct].join();
+  if (look === linkLook || !linkLook) paint();
+  else {
+    resizing($('.invitePanel'), paint);
+    fadeIn($(`#${panel}`));
+  }
+  linkLook = look;
+}
+
+let linkLook = '';
+
+/** Why friends elsewhere can't use this address, when the router couldn't open a port. */
+const HOME_ONLY = {
+  none: 'Your router didn’t answer, so ReDub couldn’t open a port.',
+  refused: 'Your router wouldn’t let ReDub open a port. Turning on UPnP in its settings may fix that.',
+  shared: 'Your internet provider shares your address with other homes, so friends can’t reach it.',
+};
+
+function directHelp({ outside, reason, others }) {
+  const list = others.join(' or ');
+  if (outside) return `Friends type this into the ReDub app. Only give it to people you trust, as it includes your IP address.${list ? ` On your own Wi-Fi, use ${list} if it doesn’t work.` : ''}`;
+  return `${HOME_ONLY[reason] ?? HOME_ONLY.refused} This code only works on your home network or through Tailscale.${list ? ` Also try ${list}.` : ''}`;
+}
+
+function paintLink(link, panel, direct) {
+  for (const id of ['linkWorking', 'linkReady', 'linkFailed']) $(`#${id}`).hidden = id !== panel;
+  const open = panel === 'linkReady';
   const downloading = link.status === 'downloading';
-  $('#linkNote').textContent = downloading ? 'Getting the link tool (first time only)…' : 'Making your link…';
+  $('#linkNote').textContent = direct ? 'Asking your router to let friends in…' : downloading ? 'Getting the link tool (first time only)…' : 'Making your link…';
+  $('#linkWorking .orDirect').hidden = direct;
   $('#linkWorking .bar').classList.toggle('busy', !downloading);
   $('#linkWorking .bar i').style.width = downloading ? `${link.progress * 100}%` : '';
-  if (failed) $('#linkProblem').textContent = link.message;
+  if (panel === 'linkFailed') $('#linkProblem').textContent = link.message;
   if (open) {
     $('#code').textContent = link.code;
-    $('#copyLink').hidden = link.kind === 'direct';
-    $('#copyCode').classList.toggle('primary', link.kind === 'direct');
-    $('#codeHelp').textContent =
-      link.kind === 'direct'
-        ? `Friends join with this in the ReDub app. It works on your home network or through Tailscale.${link.others.length ? ` Also try ${link.others.join(' or ')}.` : ''}`
-        : 'Friends open the link in a browser, or type the code in ReDub.';
+    $('#copyLink').hidden = direct;
+    // Changing how friends connect would cut off anyone already here.
+    $('#useLink').hidden = !direct || state.players.length > 1;
+    $('#copyCode').classList.toggle('primary', direct);
+    $('#codeHelp').textContent = direct ? directHelp(link) : 'Friends open the link in a browser, or type the code in ReDub.';
   }
 }
 
@@ -430,8 +458,8 @@ async function copy(text, button) {
 }
 $('#copyLink').onclick = () => copy(state.link.url, $('#copyLink'));
 $('#copyCode').onclick = () => copy(state.link.code, $('#copyCode'));
-$('#retryLink').onclick = () => send({ type: 'link' });
-$('#useDirect').onclick = () => send({ type: 'link', direct: true });
+for (const id of ['retryLink', 'useLink']) $(`#${id}`).onclick = () => send({ type: 'link' });
+for (const button of $$('.goDirect')) button.onclick = () => send({ type: 'link', direct: true });
 for (const box of $$('.sameTime')) box.onchange = () => send({ type: 'sameTime', on: box.checked });
 
 $('#choosePack').onclick = () => {

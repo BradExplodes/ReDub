@@ -11,6 +11,7 @@ const AUDIO = ['.mp3', '.wav', '.ogg'];
 const IMAGE = ['.png', '.jpg', '.jpeg', '.webp'];
 // Packs use .ogv. The others cost nothing to accept.
 const VIDEO = ['.ogv', '.mp4', '.webm', '.mkv'];
+const DETAILS = ['.txt', '.ini'];
 const MAX_DEPTH = 3;
 const MAX_UNZIPPED = 8 * 1024 ** 3;
 
@@ -194,6 +195,16 @@ async function unzip(file, dir) {
   }
 }
 
+/** Leaves only what a pack can use, so nobody's library ends up with a program someone slipped into one. */
+async function tidy(dir) {
+  const keep = [...AUDIO, ...IMAGE, ...VIDEO, ...DETAILS];
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const { name } = entry;
+    // Windows reads desktop.ini by itself when a folder is opened.
+    const useful = name === SOURCE_FILE || (keep.includes(split(name).ext) && name.toLowerCase() !== 'desktop.ini');
+    if (!entry.isFile() || !useful) await fs.rm(path.join(dir, name), { recursive: true, force: true });
+  }
+}
 
 const safeName = (name) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 120);
 
@@ -229,6 +240,7 @@ export async function importPack(source, library, { name: given, origin } = {}) 
     if (!packs.length) throw new Error('No dub pack found in there. A pack needs a dub_video.ogv file.');
     const added = [];
     for (const pack of packs) {
+      await tidy(pack.dir);
       if (origin) await fs.writeFile(path.join(pack.dir, SOURCE_FILE), JSON.stringify(origin));
       const dir = await freeName(library, path.basename(pack.dir));
       await fs.rename(pack.dir, dir);

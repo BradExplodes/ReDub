@@ -105,3 +105,16 @@ test('imports a .rar, keeping everything inside the library', async (t) => {
   await fs.writeFile(rar, 'not really a rar');
   await assert.rejects(importPack(rar, library), /couldn’t be opened/);
 });
+
+test('only files a pack can use are added to the library', async (t) => {
+  const dir = await temp(t);
+  const source = path.join(dir, 'source', 'Pack');
+  const useful = ['dub_video.ogv', '_pack_info.ini', '01_A.MP3', '01_A.txt', '01_A.png', '.redub-source.json'];
+  const others = ['setup.exe', 'video.mp4.lnk', 'run.bat', 'page.html', 'Desktop.ini', 'noextension'];
+  await write(source, Object.fromEntries([...useful, ...others].map((name) => [name, '[data]\ndub_timestamps=[1.0]\n'])));
+  await write(path.join(source, 'more'), { 'setup.exe': 'x' });
+  const [added] = await importPack(source, path.join(dir, 'library'));
+  assert.deepEqual((await fs.readdir(added.dir)).sort(), [...useful].sort());
+  assert.equal((await readPack(added.dir)).lines.length, 1);
+  assert.equal((await fs.readdir(source)).length, useful.length + others.length + 1, 'the original is left alone');
+});

@@ -14,9 +14,9 @@ const MAX_UPLOAD = 1024 ** 3;
  * The app's own server. Only this computer can reach it.
  * Friends connect to a separate one (see party.js), which can't see the library.
  * `library` is where added packs go. Without it, packs can't be downloaded.
- * @param {{ packDirs: string[], library?: string, cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number, tunnel?: Function, gamebanana?: object }} options
+ * @param {{ packDirs: string[], library?: string, cacheDir: string, exportDir: string, partyDir: string, toolsDir: string, port?: number, tunnel?: Function, openPort?: Function, directAddress?: string, gamebanana?: object }} options
  */
-export async function startServer({ packDirs, library, cacheDir, exportDir, partyDir, toolsDir, port = 0, tunnel, gamebanana: gbOptions }) {
+export async function startServer({ packDirs, library, cacheDir, exportDir, partyDir, toolsDir, port = 0, tunnel, openPort, directAddress, gamebanana: gbOptions }) {
   const videos = new VideoCache(cacheDir);
   const exports = new Map();
   let packs = new Map();
@@ -34,7 +34,7 @@ export async function startServer({ packDirs, library, cacheDir, exportDir, part
   }
 
   const gamebanana = library ? new GameBanana({ library, cacheDir, ...gbOptions }) : null;
-  const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel, library, refresh: scan, gamebanana });
+  const party = new Party({ videos, getPack, dir: partyDir, toolsDir, tunnel, openPort, directAddress, library, refresh: scan, gamebanana });
 
   async function handleGameBanana(req, res, [kind, id, action, ...rest]) {
     if (!gamebanana) throw new HttpError(404, 'Not found');

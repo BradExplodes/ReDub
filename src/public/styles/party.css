@@ -402,6 +402,17 @@ div.player {
   flex-direction: column;
   gap: 1em;
 }
+/* The other way in is there from the start, but quieter than the link being made. */
+.orDirect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5em;
+}
+.orDirect p,
+.invitePanel .aside {
+  font-size: 0.82em;
+}
 #code {
   font-size: 1.5em;
   font-weight: 600;

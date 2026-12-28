@@ -15,6 +15,7 @@ import { HttpError, TYPES, answer, download, pathParts, readJson, receiveFile, s
 import { Lobby } from './lobby.js';
 import { encodeSound, muxExport } from './media.js';
 import { importPack, packFiles, publicPack, readPack } from './packs.js';
+import { openPort } from './portmap.js';
 import { openTunnel } from './tunnel.js';
 
 const DIRECT_PORT = 47614;
@@ -64,11 +65,12 @@ function ownAddresses() {
 
 export class Party {
   /**
-   * Tests pass their own `tunnel`, so they don't need the internet.
+   * Tests pass their own `tunnel` and `openPort`, so they don't need the internet or a router, and a
+   * `directAddress` only this computer can reach, so the system's firewall has nothing to ask about.
    * `library`, `refresh` and `gamebanana` let a host keep packs that friends share.
    */
-  constructor({ videos, getPack, dir, toolsDir, tunnel = openTunnel, library, refresh = async () => {}, gamebanana }) {
-    Object.assign(this, { videos, getPack, dir, toolsDir, tunnel, library, refresh, gamebanana });
+  constructor({ videos, getPack, dir, toolsDir, tunnel = openTunnel, openPort: open = openPort, directAddress = '0.0.0.0', library, refresh = async () => {}, gamebanana }) {
+    Object.assign(this, { videos, getPack, dir, toolsDir, tunnel, openPort: open, directAddress, library, refresh, gamebanana });
     this.shelves = new Map(); // player id -> the packs they share
     this.shelfStamp = 0; // changes whenever a shelf does
     this.borrow = null; // a pack on its way from a friend
@@ -92,7 +94,9 @@ export class Party {
   async #openDoor(kind) {
     const { lobby } = this;
     this.closing?.abort();
+    this.#closePort();
     this.server?.close();
+    const closing = (this.closing = new AbortController());
     const server = http.createServer(answer((req, res) => this.#handleGuest(req, res)));
     server.on('upgrade', (req, socket, head) => {
       // A page on another website must not be able to join through someone's browser.
@@ -107,16 +111,37 @@ export class Party {
       });
     this.server = server;
     if (kind === 'direct') {
-      await listen(DIRECT_PORT, '0.0.0.0').catch(() => listen(0, '0.0.0.0'));
-      const { port } = server.address();
-      const codes = ownAddresses().map((a) => (port === DIRECT_PORT ? a : `${a}:${port}`));
-      this.link = { kind, status: 'open', code: codes[0] ?? `127.0.0.1:${port}`, others: codes.slice(1, 4) };
+      this.link = { kind, status: 'opening' };
       this.#changed();
+      await listen(DIRECT_PORT, this.directAddress).catch(() => listen(0, this.directAddress));
+      if (closing.signal.aborted) {
+        server.close();
+        return;
+      }
+      const { port } = server.address();
+      const home = ownAddresses().map((a) => (port === DIRECT_PORT ? a : `${a}:${port}`));
+      this.port = this.openPort({ port, signal: closing.signal });
+      this.port.then(
+        // Friends anywhere can use the router's address. The others are for friends in the same home.
+        (door) => ({ outside: true, code: `${door.address}:${door.port}`, others: home.slice(0, 3) }),
+        (error) => {
+          if (!closing.signal.aborted) console.error(error);
+          return { outside: false, reason: error.reason, code: home[0] ?? `127.0.0.1:${port}`, others: home.slice(1, 4) };
+        },
+      ).then((link) => {
+        if (this.lobby !== lobby || closing.signal.aborted) return;
+        this.link = { kind, status: 'open', ...link };
+        this.#changed();
+      });
       return;
     }
     this.link = { kind, status: 'opening' };
+    this.#changed();
     await listen(0, '127.0.0.1');
-    const closing = (this.closing = new AbortController());
+    if (closing.signal.aborted) {
+      server.close();
+      return;
+    }
     this.tunnel({
       port: server.address().port,
       dir: this.toolsDir,
@@ -128,6 +153,13 @@ export class Party {
         this.#changed();
       },
     });
+  }
+
+  /** Closes the port on the router, if one was opened. Never takes long, even if the router stops answering. */
+  #closePort() {
+    const { port } = this;
+    this.port = null;
+    return Promise.race([port?.then((door) => door.close()).catch(() => {}), port && wait(4500)]);
   }
 
   /** Ends whatever is running: your own lobby, or your place in someone else's. */
@@ -153,6 +185,7 @@ export class Party {
     });
     await Promise.race([Promise.all(heard), wait(2000)]);
     closing?.abort();
+    await this.#closePort();
     if (!server) return;
     server.close();
     server.closeAllConnections();

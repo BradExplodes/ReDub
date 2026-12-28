@@ -141,17 +141,22 @@
         <h3 id="linkNote">Making your link…</h3>
         <div class="bar"><i></i></div>
         <p>You can choose a pack while you wait.</p>
+        <div class="orDirect">
+          <button class="goDirect">Connect directly instead</button>
+          <p>Friends need the ReDub app, and can see your IP address.</p>
+        </div>
       </div>
       <div id="linkReady">
         <h3>Invite friends</h3>
         <output id="code"></output>
         <p id="codeHelp"></p>
-        <div class="pair"><button id="copyLink" class="primary">Copy link</button><button id="copyCode">Copy code</button></div>
+        <div class="pair"><button id="copyLink" class="primary">Copy link</button><button id="copyCode">Copy code</button><button id="useLink">Use a link instead</button></div>
       </div>
       <div id="linkFailed">
         <h3>No link</h3>
         <p id="linkProblem"></p>
-        <div class="pair"><button id="retryLink" class="primary">Try again</button><button id="useDirect">Use my own address</button></div>
+        <div class="pair"><button id="retryLink" class="primary">Try again</button><button class="goDirect">Connect directly instead</button></div>
+        <p class="aside">To connect directly, friends need the ReDub app, and can see your IP address.</p>
       </div>
     </section>
   </div>

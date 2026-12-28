@@ -66,8 +66,11 @@ Only send the link to people you want in your game: anyone who has it can join w
 - **Your voice sounds late in the video:** when playing alone, adjust **My timing** in the sound panel.
 - **Your microphone picks up the video:** use headphones.
 - **A pack has a greyed-out download button:** it isn't a `.zip` or `.rar`, so ReDub can't open it yet.
-- **ReDub can't make a link:** try again, or choose **Use my own address**. Friends then need the
-  ReDub app, and must be on your home network or connected with something like Tailscale.
+- **ReDub can't make a link, or it's slow:** choose **Connect directly instead**. ReDub asks your router to
+  open a port, and closes it when the lobby ends, so nobody has to set anything up. Friends need the ReDub
+  app and the code it shows. If your computer asks, allow ReDub through the firewall.
+- **ReDub says the direct code only works at home:** your router or internet provider doesn't allow it.
+  Turn on UPnP in the router's settings, or connect with something like Tailscale.
 
 Found a bug? [Tell us about it](https://github.com/BradExplodes/ReDub/issues).
 
@@ -76,7 +79,8 @@ Found a bug? [Tell us about it](https://github.com/BradExplodes/ReDub/issues).
 There are no accounts. When you play alone, your recordings stay on your computer. In multiplayer, the
 host's computer runs the game, and voices and video pass between players through a free
 [Cloudflare](https://www.cloudflare.com) link. The first time you host, ReDub downloads Cloudflare's
-`cloudflared` program to make that link. ReDub contacts GameBanana when you look for or download packs there, and
+`cloudflared` program to make that link. If you connect directly instead, nothing goes through Cloudflare, but
+your friends can see your IP address and the connection isn't encrypted. ReDub contacts GameBanana when you look for or download packs there, and
 GitHub when it opens, to see if there's a new version.
 
 ## Credits and license
